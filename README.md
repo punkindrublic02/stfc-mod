@@ -1,21 +1,91 @@
-# Star Trek Fleet Command - Community Mod
+# Star Trek Fleet Command - Custom Alliance Intel Mod
 
 <p align="center">
     <img src="https://repository-images.githubusercontent.com/693298224/6a87716f-3dbb-48a5-80e0-709e0a1ad133" alt="STFC Community Mod">
     <img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPLv3">  
-    <img src="https://img.shields.io/github/sponsors/netniv" alt="Sponsorship"><br>
-    A community mod (patch) that adds a couple of tweaks to the mobile game <b>Star Trek Fleet Command&#8482;
+    A custom Windows-focused fork of the STFC Community Mod for <b>Star Trek Fleet Command&#8482;</b>.
 </p>
+
+## About This Fork
+
+This is [punkindrublic02/stfc-mod](https://github.com/punkindrublic02/stfc-mod),
+based on the [upstream Community Mod](https://github.com/STFC-Mod/mod).
+The custom source snapshot is on the
+[`custom-mod-20261206` branch](https://github.com/punkindrublic02/stfc-mod/tree/custom-mod-20261206);
+the default `main` branch was not replaced.
+
+This branch publishes source, not a new tested binary release. Its main custom additions are:
+
+- Battle-journal compatibility with game protobuf responses, converted into the
+  existing JSON upload format for configured sync services.
+- An in-game overlay toggled with **Insert**. Some views require a separate
+  local service and available game data.
+- Private-message approval and quarantine controls, with optional game blocking.
+- Local bridge integration, scan collection, and target/tracker diagnostics.
+
+The separate Python/dashboard workspace under `mods/db`, personal settings,
+tokens, databases, model downloads, game binaries, and compiled DLLs are not
+included. This source snapshot alone does not install the local service.
+See [snapshot scope and requirements](docs/CUSTOM_BUILD.md).
+
+### Battle Log Sync
+
+The data path is **game protobuf -> decoded journal -> JSON upload**. Remote
+services receive JSON, not raw protobuf. Each destination needs its own valid
+URL and service-issued token; do not assume a token works across services.
+
+Configure named targets in your local settings file:
+
+```toml
+[sync]
+battlelogs = true
+
+[sync.targets.my_service]
+url = "https://your-service.example/submit"
+token = "YOUR_SERVICE_TOKEN"
+battlelogs = true
+```
+
+Do not repeat `[sync.targets]` headers or put credentials in this repository.
+The generated `community_patch_runtime.vars` describes applied settings; edit
+`community_patch_settings.toml`, not the generated file.
+
+An upload response of HTTP 200/202 indicates HTTP success, not proof that a
+battle was stored and displayed. Confirm processing at the destination.
+See [journal compatibility and tests](docs/journal-protobuf-sync.md).
+
+### Private Message Protection
+
+Use **Insert -> PM Protection** to manage approved senders and filtered messages.
+Automatic game blocking is optional and disabled by default. Protection is local
+to the running modded client; same-server approval is not implemented.
+See [behavior, limitations, and configuration](docs/private-chat-protection.md).
 
 ## Contributing / Development
 
 If you wish to contribute to the project, or simply compile the DLL yourself, please see [CONTRIBUTING.md](CONTRIBUTING.md)
 
-There is a discord server with friendly, helpful people who will assist if you have issues (see the support section below).
+The custom Windows build uses xmake and Python 3.12 development files. Set
+`PYTHON_ROOT` if Python is not installed at `C:/Python312`. The build also uses
+the checked-in `mods/src/il2cpp/GameAssembly.lib` import library; the game DLL is
+not distributed here.
 
-This project is maintained solely at my own cost of time, energy and money. Any contributions and help are greatly welcomed.
+```powershell
+xmake f -p windows -a x64 -m releasedbg -y
+xmake -y
+xmake build journal-decoder-tests
+xmake run journal-decoder-tests
+xmake build private-chat-tests
+xmake run private-chat-tests
+```
 
-## Features
+No new build or game session was validated for this source publication.
+
+## Inherited Features
+
+The list below describes inherited Community Mod controls. Availability depends
+on the current game client, installed hooks, and configuration. The keyboard
+tables list defaults, not a guarantee that every shortcut is enabled.
 
 - Set system UI scale + adjustment factor
 - Set viewer UI scale
@@ -46,7 +116,12 @@ This project is maintained solely at my own cost of time, energy and money. Any 
 
 Please see the [INSTALL.md](INSTALL.md) instructions which has steps on how to use this mod with Star Trek Fleet Command.
 
-Please note, that whilst Mac support was added in this version, it's supported on an as-is basis due to lack of Mac development environments.
+For this custom build, close the game before replacing its local `version.dll`.
+Keep a backup of the working DLL and settings. No compiled DLL is supplied by
+this source snapshot; the installer scripts require an existing staged build.
+
+macOS source is retained from upstream, but this custom overlay/build has not
+been validated on macOS. Do not assume platform compatibility.
 
 ## Keyboard shortcuts
 
@@ -121,17 +196,26 @@ action items such as:
 
 ## Support
 
-For STFC Community Mod items, please visit the [STFC Community Mod](https://discord.gg/PrpHgs7Vjs) discord server.
+Report custom-fork issues in [this fork's issue tracker](https://github.com/punkindrublic02/stfc-mod/issues).
+Include the game version, branch/commit, and relevant log excerpts with tokens
+and private message contents removed.
 
-Tashcan has now retired all things STFC from [Ripper's Corner](https://discord.gg/gPuQ5sPYM9) but still swing by to say hello to the wonderful man.
+Upstream Community Mod support and releases are maintained separately at
+[STFC-Mod/mod](https://github.com/STFC-Mod/mod). Upstream maintainers are not
+responsible for this fork's custom changes.
 
 ## Disclaimer
 
-This is intended to give people insight and possibility to add new things for QoL improvements.
+This is an unofficial custom fork, not a Scopely product. No claim is made that
+its custom features are approved by Scopely or exempt from account action.
+Use at your own risk.
 
-There is no guarantee or promise that using this for features outside of what is officially offered via this repository will not result actions against your account.
+Game updates can invalidate native hooks and cause crashes or missing data.
+Keep backups and disable affected features when compatibility changes.
+Review configured sync destinations before enabling uploads: battle records,
+participant names, and other selected data may be sent to those services.
 
-All features and additions provided here via this repository are sanctioned by Scopely and thus aren't subject to account actions.
+The project retains upstream authorship and license notices.
 
 ## License
 
