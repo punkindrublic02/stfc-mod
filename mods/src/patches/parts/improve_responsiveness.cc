@@ -1,0 +1,46 @@
+#include "config.h"
+#include "errormsg.h"
+#include "prime/TransitionManager.h"
+
+#include <il2cpp/il2cpp_helper.h>
+
+#include <spdlog/spdlog.h>
+#include <spud/detour.h>
+
+int64_t TransitionManager_Awake(auto original, TransitionManager* a1)
+{
+  spdlog::debug("Adjusting screen transitions to {}", Config::Get().transition_time);
+
+  auto r = original(a1);
+
+  if (a1 == nullptr) {
+    spdlog::warn("TransitionManager_Awake: a1 is null");
+    return r;
+  }
+
+  if (a1->SBlurController == nullptr) {
+    spdlog::warn("TransitionManager_Awake: SBlurController is null");
+    return r;
+  }
+
+  a1->SBlurController->_blurTime = std::clamp(Config::Get().transition_time, 0.02f, 1.0f);
+
+  return r;
+}
+
+void InstallImproveResponsivenessHooks()
+{
+  auto transition_manager_helper =
+      il2cpp_get_class_helper("Assembly-CSharp", "Digit.Prime.LoadingScreen", "TransitionManager");
+
+  if (!transition_manager_helper.isValidHelper()) {
+    ErrorMsg::MissingHelper("LoadingScreen", "TransitionManager");
+  } else {
+    auto awake = transition_manager_helper.GetMethod("Awake");
+    if (awake == nullptr) {
+      ErrorMsg::MissingMethod("TransitionManager", "Awake");
+    } else {
+      SPUD_STATIC_DETOUR(awake, TransitionManager_Awake);
+    }
+  }
+}

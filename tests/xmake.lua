@@ -1,0 +1,22 @@
+target("private-chat-tests")
+    set_kind("binary")
+    set_default(false)
+    add_files("private_chat_filter_test.cc", "../mods/src/private_chat_filter.cc")
+    add_includedirs("../mods/src")
+    add_packages("nlohmann_json", "spdlog")
+    set_exceptions("cxx")
+    if is_plat("windows") then
+        add_defines("NOMINMAX")
+    end
+
+target("journal-decoder-tests")
+    set_kind("binary")
+    set_default(false)
+    add_files("journal_decoder_test.cc")
+    add_deps("mods")
+    add_packages("nlohmann_json", "protobuf")
+    add_includedirs("../mods/src")
+    after_load(function(target)
+        target:add("includedirs", path.join(target:dep("mods"):autogendir(), "rules/protobuf/mods/src/prime/proto"))
+    end)
+    set_exceptions("cxx")
