@@ -1,4 +1,83 @@
+# Star Trek Fleet Command - Community Mod
+
+<p align="center">
+  <img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPLv3">
+  <img src="https://img.shields.io/github/sponsors/netniv" alt="Sponsorship">
+</p>
+
+<p align="center">
+   A community mod (patch) that adds a couple of tweaks to the mobile game <b>Star Trek Fleet Command&#8482;</b>
+</p>
+
 # Change Log
+
+## 1.1.0
+
+## Features
+- Update naming conventions to be consistent (mod vs patch) by @a5ehren
+- Add support for syncing tech slots by @lightbull-stfc
+- Add an AGENTS.md file to the repo by @a5ehren
+- Add new splashscreen and transition image by @ChronoXNL
+- MacOS Specific
+  - Include Version string substitution for MacOS build by @ttimbul
+
+## Fixes
+- Fix: verify_ssl not working without proxy and not parsed per-target by @joelverhagen
+- Fix: Set faulty features to false in example_community_patch_settings.toml by @Bloody142
+- Fix: temporarily ignore the disable_first_popup option by @a5ehren
+- Fix: pin protobuf abseil dep to 20260107.1 to match inline namespace by @ChronoXNL
+- MacOS specific
+  - Max sure setDepth hook is only registered on Windows by @a5ehren
+  - Correct entitlements for App Signing by @a5ehren
+
+## New Contributors
+* @dependabot[bot]
+* @ttimbul
+* @joelverhagen
+* @wycats
+
+## 1.0.0
+
+### Features
+
+- Added support for macOS
+- Added documentation for Wine and also for Mac
+- Added maximum donation for alliance sliders
+- Added prefix to title when using `-ccm` command line option to show which is being used [windows only]
+- Added suppression of first message notification
+
+- Added new configuration options:
+  - `ui_scale_viewer` to scale the size of object viewers
+  - `select_current` hotkey to locate currently selected ship in dock
+  - `UiViewerScaleUp` and `UiViewerScaleDown` hotkeys to scale `ui_scale_viewer` in game
+  - `toggle_queue`, `action_queue` and `action_queue_cancel` for Kir'Shara artifact handling
+  - `action_quit` for instant game exit
+  - `select_timer` to adjust period in which double tap ship selection works [default 500ms]
+  - `disable_veil_chat` to disable the veil chat tab
+
+- Updated sync methods to:
+  - allow multi-targets
+  - better handle errors
+  - include missions
+  - include officer shard counts
+  - better handle battlelogs
+- Added new key mappings:
+  - Y: Show Scrap Yard (`show_scrapyard`)
+
+### Fixes
+
+- Fixed various unity engine upgrades causing issues
+- Fixed `ui_scale` or `ui_scale_viewer` so when set to 0.0f disable those scaling features
+- Fixed `zoom_min` and `zoom_max` no longer set default system zoom (only presets can)
+- Fixed numerous method hooks to report when they are not found rather than crash
+- Fixed issue where a widget may not have a visibility controller for some reason causing a crash
+- Fixed warp cancellation so it works again
+
+### Dev stuff
+
+- Switch to xmake
+- log names of log, configuration, vars and battlelog files
+- update github source to netniV's repo
 
 ## 0.6.0
 

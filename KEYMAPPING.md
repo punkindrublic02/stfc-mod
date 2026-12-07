@@ -1,15 +1,13 @@
-# Star Trek Fleet Command - Community Patch
+# Star Trek Fleet Command - Community Mod
 
 <p align="center">
   <img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPLv3">
+  <img src="https://img.shields.io/github/sponsors/netniv" alt="Sponsorship">
 </p>
 
 <p align="center">
-   A community patch that adds a couple of tweaks to the mobile game <b>Star Trek Fleet Command&#8482;</b>
+   A community mod (patch) that adds a couple of tweaks to the mobile game <b>Star Trek Fleet Command&#8482;</b>
 </p>
-
-> [!NOTE]
-> The code here is a bit of a mess right now, I will be gradually going through and cleaning it up over the next couple of weeks.
 
 ## Valid shortcut key strings
 
@@ -21,7 +19,22 @@ Value | Keys Required
 --: | :--
 "SHIFT-Q" | (Left Or Right) Shift + Q
 "ALT-LSHIFT-T" | (Left Or Right) Alt + Left Shift + T
-"Q" | Q (no Shift, Ctrl, etc) 
+"Q" | Q (no Shift, Ctrl, etc)
+
+### Screen shortcuts
+
+These bindings can be changed in the `[shortcuts]` section of `community_patch_settings.toml`.
+
+| Setting | Default | Action |
+| --- | --- | --- |
+| `show_officerpresets` | `CTRL-O` | Open Officer Presets. |
+| `show_officerswap` | `ALT-O` | Open officer assignment for the selected ship. |
+| `show_shipconstruction` | `SHIFT-N` | Open Ships / Ship Construction (Shipyard → Build Ship). |
+| `show_shipswap` | `ALT-N` | Open Ship Swap for the selected ship. |
+| `show_shields` | `CTRL-S` | Open the Peace Shield selection popup. |
+| `show_battlelogs` | `SHIFT-B` | Open the Battle Reports inbox. |
+
+`show_ships = "N"` continues to manage the selected ship. The shield shortcut opens the selection popup; activating a shield still requires choosing one.
 
 ### Modifiers
 
@@ -48,7 +61,7 @@ Value | Key | Value | Key | Value | Key | Value | Key
 "PAUSE" | Pause | "PRINT" | Print | "SPACE" | Space | "RETURN" | Return
 "SCROLL" | ScrollLock | "SYSREQ" | SysReq | "TAB" | Tab | "SPACE" | Space
 "MOUSE0" | Mouse0 | "MOUSE1" | Mouse1 | "MOUSE2" | Mouse2 | "MOUSE3" | Mouse3
-"MOUSE4" | Mouse4 | "MOUSE5" | Mouse5 | "MOUSE6" | Mouse6 | "MINUS" | Minus | 
+"MOUSE4" | Mouse4 | "MOUSE5" | Mouse5 | "MOUSE6" | Mouse6 | "MINUS" | Minus |
 "'" | Quote | "_" | Underscore | "," | Comma | "." | Period
 ";" | Semicolon | ":" | Colon | "!" | Exclaim | "?" | Question
 "(" | LeftParen | ")" | RightParen | "[" | LeftBracket | "]" | RightBracket
@@ -82,3 +95,11 @@ Value | Key | Value | Key | Value | Key | Value | Key
 ## License
 
 - GPLv3
+
+## Camera movement
+
+In mod-hotkey mode, system and galaxy panning uses `move_up`, `move_down`, `move_left`, and `move_right`.
+Defaults are `W|UP`, `S|DOWN`, `A|LEFT`, and `D|RIGHT`. Existing configured values take precedence;
+for example, `move_left = "LEFT"` keeps left-arrow-only movement until you add `A`.
+Modifiers follow the normal shortcut rules, so `CTRL-S` does not also match plain `S` movement.
+`disable_move_keys` disables keyboard panning; Scopely-hotkey mode retains native pan input.
