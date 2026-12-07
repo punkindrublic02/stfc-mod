@@ -1553,6 +1553,8 @@ void ProtobufJournals()
   const auto body      = BattleReportBody(SyntheticJournal());
   const auto converted = JournalFromProtobuf(body);
   Check(!IsJsonBody(body) && converted.has_value(), "a protobuf battle report converts");
+  Check(converted && JournalMatchesId(*converted, 2860000000000000001ULL), "converted protobuf keeps the requested id");
+  Check(converted && !JournalMatchesId(*converted, 2860000000000000002ULL), "converted protobuf rejects another battle id");
   // dump() compares the JSON number kinds too: 5.0 must stay a float and the ids integers.
   const auto expected = json::parse(R"(
     {"battle_context_data":{"context_data":{}},"battle_duration":5,"battle_log":[-96,1234567890123456789,5.0,

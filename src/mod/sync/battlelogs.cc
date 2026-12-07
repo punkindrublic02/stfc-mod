@@ -330,6 +330,11 @@ namespace
       reply = {{"journal", std::move(*converted)}};
     }
     auto& journal = reply["journal"];
+    if (!JournalMatchesId(journal, battle.id)) {
+      logging::Error("process", "battle log", "the journal of battle {} has a missing, invalid or mismatched id",
+                     battle.id);
+      return false;
+    }
     auto  names   = ResolveNames(session, journal);
     Publish(Stream::kBattles, {{battle.id, {{"names", std::move(names)}, {"journal", std::move(journal)}}}},
             session.generation);

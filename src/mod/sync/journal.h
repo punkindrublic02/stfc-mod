@@ -8,6 +8,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -16,6 +17,23 @@ namespace data_sync
 {
 // True when the first non-whitespace byte is '{': a server that still answers with JSON.
 bool IsJsonBody(std::string_view body);
+
+// Match the response to the requested battle without converting 64-bit ids through a floating-point value.
+inline bool JournalMatchesId(const nlohmann::json& journal, uint64_t expected_id)
+{
+  if (expected_id == 0 || !journal.is_object())
+    return false;
+  const auto id = journal.find("id");
+  if (id == journal.end())
+    return false;
+  if (id->is_number_unsigned())
+    return id->get<uint64_t>() == expected_id;
+  if (id->is_number_integer()) {
+    const auto value = id->get<int64_t>();
+    return value > 0 && static_cast<uint64_t>(value) == expected_id;
+  }
+  return id->is_string() && id->get_ref<const std::string&>() == std::to_string(expected_id);
+}
 
 // The journal object for a protobuf /journals/get body, or nullopt with a short reason in `error`. Never throws.
 std::optional<nlohmann::json> JournalFromProtobuf(std::string_view body, std::string* error = nullptr);

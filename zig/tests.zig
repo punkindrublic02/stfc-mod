@@ -31,6 +31,14 @@ pub fn add(build_ctx: *const Ctx, libs: Libs) void {
     const flags = ctx.cxxFlags("c++23", &.{});
     const mod_flags = ctx.cxxFlags("c++23", &.{"-Wno-deprecated-literal-operator"});
 
+    {
+        const module = ctx.createModule(true);
+        module.addIncludePath(b.path("src/mod"));
+        deps.nlohmannJson(ctx).linkInto(module);
+        module.addCSourceFile(.{ .file = b.path("tests/journal_id.cc"), .flags = flags });
+        addFixture(ctx, build_tests, test_sync, "journal-id-tests", module);
+    }
+
     // The action queue decisions in src/mod, header-only.
     {
         const module = ctx.createModule(true);
