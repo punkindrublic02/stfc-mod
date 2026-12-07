@@ -16,6 +16,25 @@ jobs:
           submodules: "recursive"
 
       - uses: seanmiddleditch/gha-setup-ninja@master
+      - name: Set up Python development files
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          architecture: "x64"
+
+      - name: Verify and export Python SDK path
+        shell: pwsh
+        run: |
+          $root = (python -c "import sys; print(sys.base_prefix)").Trim()
+          if ($LASTEXITCODE -ne 0) { throw "Cannot locate Python installation" }
+          foreach ($file in @("include/Python.h", "libs/python312.lib")) {
+            if (-not (Test-Path -LiteralPath (Join-Path $root $file))) {
+              throw "Python development file missing: $root/$file"
+            }
+          }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "PYTHON_ROOT=$root" -Encoding utf8
+          Write-Host "Python SDK verified: $root"
+
       - uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: amd64
@@ -33,13 +52,17 @@ jobs:
         run: xmake -y
 
       - name: Package
+        shell: pwsh
         run: |
-          mv build/windows/x64/releasedbg/stfc-community-patch.dll version.dll
+          $source = "build/windows/x64/releasedbg/version.dll"
+          if (-not (Test-Path -LiteralPath $source)) { throw "Built version.dll is missing" }
+          Copy-Item -LiteralPath $source -Destination version.dll
 
       - uses: actions/upload-artifact@v4
         with:
           name: stfc-community-patch
           path: version.dll
+          if-no-files-found: error
 
   build-mac:
     runs-on: macos-14

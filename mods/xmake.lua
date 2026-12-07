@@ -32,7 +32,7 @@ do
     add_files(imgui_dir .. "/backends/imgui_impl_win32.cpp")
     add_includedirs(imgui_dir, imgui_dir .. "/backends", { public = true })
 
-    local python_root = os.getenv("PYTHON_ROOT") or os.getenv("Python") or "C:/Python312"
+    local python_root = os.getenv("PYTHON_ROOT") or os.getenv("Python") or os.getenv("pythonLocation") or "C:/Python312"
     if os.isdir(python_root) then
         add_includedirs(path.join(python_root, "include"))
         add_linkdirs(path.join(python_root, "libs"))
