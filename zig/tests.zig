@@ -35,6 +35,13 @@ pub fn add(build_ctx: *const Ctx, libs: Libs) void {
     {
         const module = ctx.createModule(true);
         module.addIncludePath(b.path("src/mod"));
+        module.addCSourceFile(.{ .file = b.path("tests/hostile_queue_selection.cc"), .flags = flags });
+        addFixture(ctx, build_tests, test_mod, "hostile-queue-selection-tests", module);
+    }
+
+    {
+        const module = ctx.createModule(true);
+        module.addIncludePath(b.path("src/mod"));
         module.addCSourceFile(.{ .file = b.path("tests/action_queue.cc"), .flags = flags });
         addFixture(ctx, build_tests, test_mod, "action-queue-tests", module);
     }

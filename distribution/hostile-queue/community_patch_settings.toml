@@ -1,0 +1,23 @@
+# Clean hostile artifact queue development build. No personal sync targets or tokens.
+
+[patches]
+hostilequeueselectionhooks = true
+objecttracker = true
+loadingscreenhooks = false
+transitionscreenhooks = false
+loadingtiphooks = false
+
+[control]
+hostile_queue_t_click = true
+queue_enabled = true
+hotkeys_enabled = true
+use_scopely_hotkeys = false
+
+[graphics]
+loader_enabled = false
+loader_transition = false
+loader_transition_black = true
+loader_tip_enabled = false
+
+[sync]
+battlelogs = false

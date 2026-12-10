@@ -113,6 +113,7 @@ constexpr const Feature* kFeatures[] = {
     &kObjectTracker,
     // action_queue.cc
     &kActionQueueRecovery,
+    &kHostileQueueSelection,
     &kThinQueueProtection,
     &kQueueAddressGuard,
     // alliance_store.cc
@@ -163,10 +164,7 @@ constexpr const Feature* kFeatures[] = {
     &kHotkeys,
     // instant_warp.cc
     &kInstantWarp,
-    // loading_screens.cc
-    &kLoginScreen,
-    &kTransitionScreen,
-    &kLoadingTips,
+    // Clean queue build: retain the game's own loading/transition screens and tips.
     // missions.cc
     &kMissionHud,
     &kDailyClaimFilter,

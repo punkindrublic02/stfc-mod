@@ -51,8 +51,30 @@ struct ScanEngageButtonsWidget : Widget<BattleTargetData> {
   { Call<"OnScanButtonClicked">(); }
 };
 
+struct QueueableActionCountContext : il2cpp::Object {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.Combat", "QueueableActionCountContext">;
+
+  bool IsValid()
+  { return Get<"IsValid", bool>(); }
+  ::FleetPlayerData* FleetPlayerData()
+  { return Get<"FleetPlayerData", ::FleetPlayerData*>(); }
+  bool CountUnlocked()
+  { return Call<"CountUnlocked", bool>(); }
+  int32_t GetMaxPossibleCount()
+  { return Call<"GetMaxPossibleCount", int32_t>(); }
+};
+
 struct PreScanTargetWidget : ObjectViewerBaseWidget {
   using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.Combat", "PreScanTargetWidget">;
+
+  BattleTargetData* battleTargetData()
+  { return Field<"_battleTargetData", BattleTargetData*>(); }
+  QueueableActionCountContext* cachedActionCountContext()
+  {
+    // Declared as ActionCountContext: armada previews can bind a different concrete count context.
+    auto* context = Field<"_cachedActionCountContext", il2cpp::Object*>();
+    return context ? context->As<QueueableActionCountContext>() : nullptr;
+  }
 
   ScanEngageButtonsWidget* scanEngageButtonsWidget()
   { return Field<"_scanEngageButtonsWidget", ScanEngageButtonsWidget*>(); }

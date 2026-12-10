@@ -83,6 +83,9 @@ struct Button : Behaviour {
 struct EventSystem : Behaviour {
   using Class = il2cpp::Class<"UnityEngine.UI", "UnityEngine.EventSystems", "EventSystem">;
 
+  bool IsPointerOverGameObject()
+  { return Call<"IsPointerOverGameObject", bool()>(); }
+
   GameObject* currentSelectedGameObject()
   { return Get<"currentSelectedGameObject", GameObject*>(); }
   void SetSelectedGameObject(GameObject* object)

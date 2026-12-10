@@ -638,6 +638,19 @@ void MouseNavigationGestures()
 }
 int main()
 {
+  {
+    toml::table effective;
+    auto config = Config::Parse(toml::table{}, effective, false);
+    Check(config->control.hostile_queue_t_click && config->patches.hostilequeueselectionhooks,
+          "clean queue selection enabled by default");
+    Check(!config->patches.loadingscreenhooks && !config->patches.transitionscreenhooks
+              && !config->patches.loadingtiphooks,
+          "clean build preserves native loading and transition screens by default");
+    config = Config::Parse(toml::parse("[control]\nhostile_queue_t_click = false\n"
+                                     "[patches]\nhostilequeueselectionhooks = false"), effective, false);
+    Check(!config->control.hostile_queue_t_click && !config->patches.hostilequeueselectionhooks,
+          "queue selection and its install switch can both be disabled");
+  }
   ShipHints();
   StringHelpers();
   Timestamps();

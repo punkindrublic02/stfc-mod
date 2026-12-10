@@ -123,6 +123,7 @@ hotkeys_extended = true
 
 # If you have the Kir'Shara artifact, should the queue be enabled by default?
 queue_enabled = true
+hostile_queue_t_click = true
 
 # If you prefer to use Scopely's hotkeys set this to true
 use_scopely_hotkeys = false
@@ -305,6 +306,7 @@ zoom = 5000.0
 
 # Enable recovery of interrupted action queues.
 actionqueuerecoveryhooks = true
+hostilequeueselectionhooks = true
 
 # Enable Alliance Games store hooks.
 alliancegamesstorehooks = true
@@ -352,8 +354,8 @@ instantcargocounterhooks = true
 
 # Enable station-interior zoom hooks.
 interiorzoomhooks = true
-loadingscreenhooks = true
-loadingtiphooks = true
+loadingscreenhooks = false
+loadingtiphooks = false
 
 # Enable below-decks officer and battle-report technology displays.
 lowerdeckshooks = true
@@ -393,7 +395,7 @@ testpatches = true
 # Enable protection for thin action queues.
 thinqueueprotectionhooks = true
 toastbannerhooks = true
-transitionscreenhooks = true
+transitionscreenhooks = false
 uiscalehooks = true
 zoomhooks = true
 

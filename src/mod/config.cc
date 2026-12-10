@@ -664,6 +664,7 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
   // [patches]. Reload keeps the startup values, since hooks are only installed once.
   constexpr std::pair<std::string_view, bool Patches::*> kPatches[] = {
       {"actionqueuerecoveryhooks", &Patches::actionqueuerecoveryhooks},
+      {"hostilequeueselectionhooks", &Patches::hostilequeueselectionhooks},
       {"alliancegamesstorehooks", &Patches::alliancegamesstorehooks},
       {"artifactexchangehooks", &Patches::artifactexchangehooks},
       {"artifactsearchhooks", &Patches::artifactsearchhooks},
@@ -724,6 +725,7 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
       r.Retired(path, "control.kirshara_fixes switches all the queue fixes");
   r.Read("control", "primary_requires_visible_target", control.primary_requires_visible_target);
   r.Read("control", "queue_enabled", control.queue_enabled);
+  r.Read("control", "hostile_queue_t_click", control.hostile_queue_t_click);
   r.Read("control", "save_settings", control.save_settings);
   r.Read("control", "hotkeys_enabled", control.hotkeys_enabled);
   r.Read("control", "hotkeys_extended", control.hotkeys_extended);

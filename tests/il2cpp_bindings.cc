@@ -2,6 +2,7 @@
 // failure reporting, hook sets and strings, plus the Unity keyboard and focus snapshots built on them.
 
 #include "il2cpp_test_api.h"
+#include <il2cpp/enumerable.h>
 #include <il2cpp/hook.h>
 #include <unity/input.h>
 #include <unity/ui.h>
@@ -106,13 +107,14 @@ struct FakeClass {
   bool                           is_enum    = false;
 };
 
-std::deque<FakeClass>                              classes;
-std::deque<MethodInfo>                             methods;
-std::deque<std::vector<const Il2CppType*>>         parameter_lists;
-std::deque<Il2CppType>                             field_types;
-std::unordered_map<const Il2CppClass*, FakeClass*> registry;
-std::vector<std::string>                           errors;
-std::vector<const Il2CppClass*>                    initialized;
+std::deque<FakeClass>                                    classes;
+std::deque<MethodInfo>                                   methods;
+std::deque<std::vector<const Il2CppType*>>               parameter_lists;
+std::deque<Il2CppType>                                   field_types;
+std::unordered_map<const Il2CppClass*, FakeClass*>       registry;
+std::unordered_map<const MethodInfo*, const MethodInfo*> interface_implementations;
+std::vector<std::string>                                 errors;
+std::vector<const Il2CppClass*>                          initialized;
 // Method table walks started, one per class visited.
 int method_lookups = 0;
 
@@ -580,6 +582,8 @@ API(void, il2cpp_runtime_class_init, (Il2CppClass * klass))
 END_API
 API(const MethodInfo*, il2cpp_object_get_virtual_method, (Il2CppObject * object, const MethodInfo* method))
 {
+  if (auto found = interface_implementations.find(method); found != interface_implementations.end())
+    return found->second;
   for (auto* klass = object->klass; klass; klass = klass->parent)
     for (const auto* candidate : std::span(klass->methods, klass->method_count))
       if (std::string_view(candidate->name) == method->name)
@@ -705,6 +709,47 @@ int main()
 {
   BuildRuntime();
   il2cpp::SetErrorHandler([](std::string_view message) { errors.emplace_back(message); });
+  // Enumerable wrappers must dispatch through non-generic interface slots, not look for public concrete names.
+  {
+    auto&               enumerable_interface = Define("System.Collections", "IEnumerable", IL2CPP_TYPE_CLASS);
+    auto&               enumerator_interface = Define("System.Collections", "IEnumerator", IL2CPP_TYPE_CLASS);
+    auto&               disposable_interface = Define("System", "IDisposable", IL2CPP_TYPE_CLASS);
+    auto&               concrete = Define("Test", "ExplicitEnumerator", IL2CPP_TYPE_CLASS, &disposable_interface);
+    static Il2CppObject enumerable{}, enumerator{};
+    enumerable.klass     = &object_class.klass;
+    enumerator.klass     = &concrete.klass;
+    static int     moves = 0, disposals = 0;
+    constexpr auto flags = METHOD_ATTRIBUTE_PUBLIC | METHOD_ATTRIBUTE_VIRTUAL;
+    auto&          get_enumerator =
+        AddMethod(enumerable_interface, "GetEnumerator", nullptr, T(enumerator_interface), {}, flags);
+    auto& next    = AddMethod(enumerator_interface, "MoveNext", nullptr, T(bool_class), {}, flags);
+    auto& current = AddMethod(enumerator_interface, "get_Current", nullptr, T(object_class), {}, flags);
+    AddProperty(enumerator_interface, "Current", &current);
+    auto& dispose = AddMethod(disposable_interface, "Dispose", nullptr, T(void_class), {}, flags);
+    interface_implementations[&get_enumerator] =
+        &AddMethod(concrete, "System.Collections.IEnumerable.GetEnumerator",
+                   reinterpret_cast<void*>(+[](Il2CppObject*, const MethodInfo*) { return &enumerator; }),
+                   T(enumerator_interface), {});
+    interface_implementations[&next] = &AddMethod(
+        concrete, "System.Collections.IEnumerator.MoveNext",
+        reinterpret_cast<void*>(+[](Il2CppObject*, const MethodInfo*) { return moves++ == 0; }), T(bool_class), {});
+    interface_implementations[&current] =
+        &AddMethod(concrete, "System.Collections.IEnumerator.get_Current",
+                   reinterpret_cast<void*>(+[](Il2CppObject*, const MethodInfo*) { return &base_object.header; }),
+                   T(object_class), {});
+    interface_implementations[&dispose] =
+        &AddMethod(concrete, "System.IDisposable.Dispose",
+                   reinterpret_cast<void*>(+[](Il2CppObject*, const MethodInfo*) { ++disposals; }), T(void_class), {});
+    auto* iterator = reinterpret_cast<il2cpp::Enumerable*>(&enumerable)->GetEnumerator();
+    Require(iterator == reinterpret_cast<il2cpp::Enumerator*>(&enumerator), "explicit enumerable interface dispatch");
+    Require(iterator->MoveNext() && iterator->Current() == reinterpret_cast<il2cpp::Object*>(&base_object),
+            "explicit enumerator current and move dispatch");
+    Require(!iterator->MoveNext(), "enumerator reaches end");
+    auto* disposable = iterator->As<il2cpp::Disposable>();
+    Require(disposable != nullptr, "enumerator disposable interface");
+    disposable->Dispose();
+    Require(disposals == 1, "enumerator disposal dispatch");
+  }
   auto* base = reinterpret_cast<Base*>(&base_object);
 
   // Properties call the generated getter with the receiver and its MethodInfo.

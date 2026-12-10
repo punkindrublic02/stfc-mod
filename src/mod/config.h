@@ -154,6 +154,7 @@ public:
   // BepInEx plugin) hooks the same methods, or a game update breaks it. Read once: hooks install at startup.
   struct Patches {
     bool actionqueuerecoveryhooks   = true;
+    bool hostilequeueselectionhooks = true;
     bool alliancegamesstorehooks    = true;
     bool artifactexchangehooks      = true;
     bool artifactsearchhooks        = true;
@@ -179,8 +180,8 @@ public:
     bool hotkeyhooks                = true;
     bool instantcargocounterhooks   = true;
     bool interiorzoomhooks          = true;
-    bool loadingscreenhooks         = true;
-    bool loadingtiphooks            = true;
+    bool loadingscreenhooks         = false;
+    bool loadingtiphooks            = false;
     bool lowerdeckshooks            = true;
     bool miscpatches                = true;
     bool missionhudtweakshooks      = true;
@@ -198,7 +199,7 @@ public:
     bool testpatches                = true;
     bool thinqueueprotectionhooks   = true;
     bool toastbannerhooks           = true;
-    bool transitionscreenhooks      = true;
+    bool transitionscreenhooks      = false;
     bool uiscalehooks               = true;
     bool zoomhooks                  = true;
 
@@ -210,6 +211,7 @@ public:
     bool primary_requires_visible_target = false;
     bool kirshara_fixes                  = true;
     bool queue_enabled                   = true;
+    bool hostile_queue_t_click           = true;
     bool hotkeys_enabled                 = true;
     bool hotkeys_extended                = true;
     bool use_scopely_hotkeys             = false;

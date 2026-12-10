@@ -379,6 +379,16 @@ struct Input {
     static const il2cpp::ICall<int32_t()> call{"UnityEngine.Input::get_touchCount()"};
     return call();
   }
+  static bool GetMouseButtonDown(int32_t button)
+  {
+    static const il2cpp::ICall<bool(int32_t)> call{"UnityEngine.Input::GetMouseButtonDown(System.Int32)"};
+    return call(button);
+  }
+  static bool GetMouseButtonUp(int32_t button)
+  {
+    static const il2cpp::ICall<bool(int32_t)> call{"UnityEngine.Input::GetMouseButtonUp(System.Int32)"};
+    return call(button);
+  }
   static Vector3 mousePosition()
   {
     static const il2cpp::ICall<void(Vector3*)> call{

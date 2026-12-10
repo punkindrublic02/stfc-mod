@@ -66,6 +66,14 @@ struct ActionQueueManager : MonoSingleton<ActionQueueManager> {
   { return Call<"IsQueueFull", bool>(playerData); }
   bool IsQueueUnlocked()
   { return Call<"IsQueueUnlocked", bool>(); }
+  int32_t GetActionQueueCount(FleetPlayerData* player)
+  { return Call<"GetActionQueueCount", int32_t>(player); }
+  int32_t GetActionQueueState(FleetPlayerData* player, int32_t& reason)
+  { return Call<"GetActionQueueState", int32_t(FleetPlayerData*, int32_t&)>(player, reason); }
+  bool IsTargetValid(FleetDeployedData* target)
+  { return Call<"IsTargetValid", bool>(target); }
+  void AddActionToQueue(int64_t id)
+  { Call<"AddActionToQueue", void(int64_t)>(id); }
   EngageResult TryPlanPathAndEngageTarget(FleetPlayerData* fleet, ActionQueueInstance* queue)
   { return Call<"TryPlanPathAndEngageTarget", EngageResult(FleetPlayerData*, ActionQueueInstance*)>(fleet, queue); }
   // Removes the target fleet from every queue that holds it, as the game does when a target goes away.

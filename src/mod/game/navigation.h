@@ -138,6 +138,9 @@ struct NavigationFleetWidget : Widget<FleetDeployedData> {
 struct POI : il2cpp::Object {
   using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.Navigation", "POI">;
 
+  int32_t InteractableType()
+  { return Get<"InteractableType", int32_t>(); }
+
   int64_t ID()
   { return Get<"ID", int64_t>(); }
   NodeAddress* Address()
@@ -150,8 +153,15 @@ struct NavigationViewData : il2cpp::Object {
   { return Get<"ViewingAddress", NodeAddress*>(); }
 };
 
+struct NavigationInteractionUIViewController;
+
 struct NavigationManager : il2cpp::Object {
   using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.Navigation", "NavigationManager">;
+
+  ::NavigationInteractionUIViewController* NavigationInteractionUIViewController()
+  { return Get<"NavigationInteractionUIViewController", ::NavigationInteractionUIViewController*>(); }
+  void SelectPoisAt(unity::Vector2 point, POI* ignore)
+  { Call<"SelectPoisAt", void(unity::Vector2, POI*)>(point, ignore); }
 
   void HideInteraction()
   { Call<"HideInteraction">(); }
@@ -203,6 +213,11 @@ struct SetCourseWidget : unity::Behaviour {
 
 struct NavigationInteractionUIViewController : il2cpp::Object {
   using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.Navigation", "NavigationInteractionUIViewController">;
+
+  bool CanSelectPOI()
+  { return Call<"CanSelectPOI", bool>(); }
+  void SelectPOI(POI* poi)
+  { Call<"SelectPOI">(poi); }
 
   bool IsSetCourseVisible()
   {

@@ -1,0 +1,36 @@
+Clean hostile queue development build validation
+================================================
+
+Build host: Windows x64, Zig 0.17.0, MSVC ABI, static CRT, ReleaseFast.
+Upstream dev base: 425cff0.
+
+Observed issue fixed in revision 2:
+Live logs scheduled 9 targets with capacity 9, then cancelled after 1-2 additions
+with "new mouse input or Escape". Ordinary left clicks no longer cancel a batch;
+right-click, Escape and a completed new Ctrl-T-click request still cancel it.
+
+Native checks:
+- Hostile queue selection assertions for gestures, snapshots, capacities,
+  matching, deduplication, timing, cancellation and stale-batch protection.
+- Settings/shortcuts and reload tests, including clean-build defaults and opt-out.
+- IL2CPP bindings, including explicit non-generic enumerator interface dispatch.
+- GC ownership and Unity instance tracker tests.
+- Sync wire/delivery and action queue regression tests.
+- SPUD trampoline relocation tests.
+- Windows proxy x64 architecture, 16 exports, static CRT and identity marker.
+- Clean TOML parsing; no configured upload destinations or personal tokens.
+- git diff --check.
+
+Static binding comparison:
+The available local dump.cs predates portions of upstream dev. The upstream
+baseline and this port both report 41 mismatches against it; this port introduces
+zero additional mismatches. That does NOT certify the current game's bindings.
+
+Not verified:
+Live startup, Ctrl-T-click hit testing, queue progress, per-ship capacities and
+connection stability with this newly ported DLL. Test these before broad release.
+No claim of game-provider authorization or account safety is made.
+
+Packaging:
+The complete source snapshot and binary changes.patch accompany the DLL.
+No existing installed game DLL/settings files were replaced while packaging.
