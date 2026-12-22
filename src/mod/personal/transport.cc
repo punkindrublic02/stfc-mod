@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cpr/cpr.h>
 #include <deque>
+#include <format>
 #include <mutex>
 #include <thread>
 
@@ -159,13 +160,15 @@ void PublishPersonalSnapshot(nlohmann::json snapshot)
 {
   auto&           state = Transport();
   std::lock_guard lock(state.mutex);
-  if (state.desktop) {
+  if (state.desktop || state.python) {
     const auto previous =
         state.snapshot.is_object() ? state.snapshot.value("pm", nlohmann::json::object()).value("account_id", "") : "";
     const auto next = snapshot.value("pm", nlohmann::json::object()).value("account_id", "");
     if (previous != next) {
       ++state.epoch;
       state.commands.clear();
+      state.events.clear();
+      state.bytes = 0;
     }
     state.snapshot = std::move(snapshot);
   }
@@ -176,6 +179,13 @@ void PublishPersonalEvent(nlohmann::json frame, uint64_t generation)
   std::lock_guard lock(state.mutex);
   if (!state.python || state.generation != generation)
     return;
+  const auto account =
+      state.snapshot.is_object() ? state.snapshot.value("pm", nlohmann::json::object()).value("account_id", "") : "";
+  if (account.empty())
+    return;
+  frame["player_id"] = account;
+  frame["captured_at"] =
+      std::format("{:%FT%TZ}", std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()));
   auto text = frame.dump();
   if (text.size() > 1024 * 1024)
     return;
