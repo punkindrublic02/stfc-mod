@@ -59,6 +59,9 @@ extern const Feature kQueueAddressGuard;
 // hostile_queue.cc
 extern const Feature kHostileQueueSelection;
 
+// website_crews.cc
+extern const Feature kWebsiteCrews;
+
 // alliance_store.cc
 extern const Feature kAllianceGamesStore;
 // Installs the hook on a store's regeneration that the store search shares, which then calls StoreSearchRegenerated.

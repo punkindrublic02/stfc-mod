@@ -155,6 +155,7 @@ public:
   struct Patches {
     bool actionqueuerecoveryhooks   = true;
     bool hostilequeueselectionhooks = true;
+    bool websitecrewhooks          = true;
     bool alliancegamesstorehooks    = true;
     bool artifactexchangehooks      = true;
     bool artifactsearchhooks        = true;
@@ -212,6 +213,8 @@ public:
     bool kirshara_fixes                  = true;
     bool queue_enabled                   = true;
     bool hostile_queue_t_click           = true;
+    bool website_crews                   = false;
+    std::string website_sync_target      = "alliance";
     bool hotkeys_enabled                 = true;
     bool hotkeys_extended                = true;
     bool use_scopely_hotkeys             = false;

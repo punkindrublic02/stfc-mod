@@ -114,6 +114,7 @@ constexpr const Feature* kFeatures[] = {
     // action_queue.cc
     &kActionQueueRecovery,
     &kHostileQueueSelection,
+    &kWebsiteCrews,
     &kThinQueueProtection,
     &kQueueAddressGuard,
     // alliance_store.cc

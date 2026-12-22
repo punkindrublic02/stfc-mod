@@ -124,6 +124,8 @@ hotkeys_extended = true
 # If you have the Kir'Shara artifact, should the queue be enabled by default?
 queue_enabled = true
 hostile_queue_t_click = true
+website_crews = false
+website_sync_target = "alliance"
 
 # If you prefer to use Scopely's hotkeys set this to true
 use_scopely_hotkeys = false
@@ -307,6 +309,7 @@ zoom = 5000.0
 # Enable recovery of interrupted action queues.
 actionqueuerecoveryhooks = true
 hostilequeueselectionhooks = true
+websitecrewhooks = true
 
 # Enable Alliance Games store hooks.
 alliancegamesstorehooks = true

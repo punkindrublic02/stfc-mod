@@ -1,4 +1,4 @@
-Clean hostile queue development build validation
+Website battlelogs and crew preset development build validation
 ================================================
 
 Build host: Windows x64, Zig 0.17.0, MSVC ABI, static CRT, ReleaseFast.
@@ -18,7 +18,8 @@ Native checks:
 - Sync wire/delivery and action queue regression tests.
 - SPUD trampoline relocation tests.
 - Windows proxy x64 architecture, 16 exports, static CRT and identity marker.
-- Clean TOML parsing; no configured upload destinations or personal tokens.
+- Clean TOML parsing; website destination configured with a blank personal token.
+- Website crew payload validation: exact 64-bit IDs, seat order, duplicate/expiry/account checks.
 - git diff --check.
 
 Static binding comparison:
@@ -29,6 +30,7 @@ zero additional mismatches. That does NOT certify the current game's bindings.
 Not verified:
 Live startup, Ctrl-T-click hit testing, queue progress, per-ship capacities and
 connection stability with this newly ported DLL. Test these before broad release.
+Live website-to-preset Save/Apply and actual game-server acceptance are not verified.
 No claim of game-provider authorization or account safety is made.
 
 Packaging:

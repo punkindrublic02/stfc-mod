@@ -1,4 +1,4 @@
-STFC Community Mod - Clean Hostile Queue Dev
+STFC Community Mod - Website Battlelogs and Crews Dev
 ==========================================
 
 Independent test build based on STFC-Mod/mod dev commit 425cff0.
@@ -14,7 +14,40 @@ the game's original loading screens and tips remain.
 No custom Python bridge, desktop dashboard, ImGui overlay, local database,
 alliance bot, personal tokens, or personal upload destinations are included.
 Upstream's normal in-game settings page and configurable sync support remain.
-The supplied settings file has no sync destinations and battlelog sync is off.
+The supplied settings enable website battlelog upload after you add your own
+personal token to sync.targets.alliance. The included token is blank.
+
+Website Battlelogs and Crew Transfer
+-----------------------------------
+Website API: https://battleapi.punkndrublic.us
+Use a personal website token linked to your alphanumeric game player ID.
+Battlelogs use the existing protobuf-to-JSON decoder and POST /submit with the
+stfc-sync-token header. No raw game session credentials go to the website.
+
+Deploy the matching website changes before enabling crew transfer. The mod
+polls that same authenticated target every three seconds, on a background thread.
+Only HTTPS or loopback HTTP is supported; SSL verification must remain on.
+
+Crew Finder and saved Ship Comparison builds have a Send crew to mod control.
+Confirm the replacement of preset Slot 1 on the website, then open the game's
+native officer presets and press Save on Slot 1 within five minutes. The native
+save request receives captain, two bridge officers and up to seven below-deck
+officers, preserving that role order. Native preset Apply recrews your ship.
+This does NOT automatically assign a fleet from a website command.
+
+Ambiguous names, unknown IDs, duplicate officers and mismatched player accounts
+are rejected. Below-deck preset slots must be unlocked. Ownership, availability
+and ship restrictions remain subject to the game's normal validation.
+If a website crew fails local validation, the normal native Save stays unchanged.
+
+Requests are private to the token's player/client, expire after five minutes and
+are delivered once. Session reload drops any pending request; send a fresh one
+after expiry if needed. Only one request may be pending at a time.
+Submitted means the native Save was called, NOT that the game server accepted it.
+Wait for the game's own confirmation before applying the preset.
+
+To disable crew transfer: [control] website_crews = false. Uploads are separate.
+To disable uploads: [sync.targets.alliance] battlelogs = false, or blank its token.
 
 Use
 ---

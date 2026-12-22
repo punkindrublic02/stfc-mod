@@ -12,6 +12,8 @@ hostile_queue_t_click = true
 queue_enabled = true
 hotkeys_enabled = true
 use_scopely_hotkeys = false
+website_crews = true
+website_sync_target = "alliance"
 
 [graphics]
 loader_enabled = false
@@ -20,4 +22,12 @@ loader_transition_black = true
 loader_tip_enabled = false
 
 [sync]
-battlelogs = false
+battlelogs = true
+logging = true
+
+# Paste your personal website token here. A blank token leaves this target disabled.
+[sync.targets.alliance]
+url = "https://battleapi.punkndrublic.us/submit"
+token = ""
+battlelogs = true
+verify_ssl = true

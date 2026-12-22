@@ -665,6 +665,7 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
   constexpr std::pair<std::string_view, bool Patches::*> kPatches[] = {
       {"actionqueuerecoveryhooks", &Patches::actionqueuerecoveryhooks},
       {"hostilequeueselectionhooks", &Patches::hostilequeueselectionhooks},
+      {"websitecrewhooks", &Patches::websitecrewhooks},
       {"alliancegamesstorehooks", &Patches::alliancegamesstorehooks},
       {"artifactexchangehooks", &Patches::artifactexchangehooks},
       {"artifactsearchhooks", &Patches::artifactsearchhooks},
@@ -726,6 +727,8 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
   r.Read("control", "primary_requires_visible_target", control.primary_requires_visible_target);
   r.Read("control", "queue_enabled", control.queue_enabled);
   r.Read("control", "hostile_queue_t_click", control.hostile_queue_t_click);
+  r.Read("control", "website_crews", control.website_crews);
+  r.Read("control", "website_sync_target", control.website_sync_target);
   r.Read("control", "save_settings", control.save_settings);
   r.Read("control", "hotkeys_enabled", control.hotkeys_enabled);
   r.Read("control", "hotkeys_extended", control.hotkeys_extended);
