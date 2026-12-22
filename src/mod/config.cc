@@ -780,12 +780,15 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
   // [patches]. Reload keeps the startup values, since hooks are only installed once.
   constexpr std::pair<std::string_view, bool Patches::*> kPatches[] = {
       {"actionqueuerecoveryhooks", &Patches::actionqueuerecoveryhooks},
+      {"hostilequeueselectionhooks", &Patches::hostilequeueselectionhooks},
+      {"websitecrewhooks", &Patches::websitecrewhooks},
       {"alliancegamesstorehooks", &Patches::alliancegamesstorehooks},
       {"artifactexchangehooks", &Patches::artifactexchangehooks},
       {"artifactsearchhooks", &Patches::artifactsearchhooks},
       {"audioeventhooks", &Patches::audioeventhooks},
       {"bufffixhooks", &Patches::bufffixhooks},
       {"cargoformathooks", &Patches::cargoformathooks},
+      {"personalhooks", &Patches::personalhooks},
       {"opcindicatorhooks", &Patches::opcindicatorhooks},
       {"chatpatches", &Patches::chatpatches},
       {"chattitledisplayhooks", &Patches::chattitledisplayhooks},
@@ -843,6 +846,15 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
       r.Retired(path, "control.kirshara_fixes switches all the queue fixes");
   r.Read("control", "primary_requires_visible_target", control.primary_requires_visible_target);
   r.Read("control", "queue_enabled", control.queue_enabled);
+  r.Read("control", "hostile_queue_t_click", control.hostile_queue_t_click);
+  r.Read("control", "website_crews", control.website_crews);
+  r.Read("control", "website_sync_target", control.website_sync_target);
+  r.Read("desktop", "enabled", personal.desktop_enabled);
+  r.Read("python", "bridge_enabled", personal.python_bridge);
+  r.Read("private_chat", "enabled", personal.enabled);
+  r.Read("private_chat", "allow_alliance", personal.allow_alliance);
+  r.Read("private_chat", "auto_block", personal.auto_block);
+  r.Read("private_chat", "approved_player_ids", personal.approved_player_ids);
   r.Read("control", "save_settings", control.save_settings);
   r.Read("control", "hotkeys_enabled", control.hotkeys_enabled);
   r.Read("control", "hotkeys_extended", control.hotkeys_extended);

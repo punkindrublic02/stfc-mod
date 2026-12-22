@@ -31,7 +31,36 @@ pub fn add(build_ctx: *const Ctx, libs: Libs) void {
     const flags = ctx.cxxFlags("c++23", &.{});
     const mod_flags = ctx.cxxFlags("c++23", &.{"-Wno-deprecated-literal-operator"});
 
+    {
+        const module = ctx.createModule(true);
+        module.addIncludePath(b.path("src/mod"));
+        libs.spdlog.linkInto(module);
+        deps.nlohmannJson(ctx).linkInto(module);
+        module.addCSourceFiles(.{ .files = &.{ "tests/private_chat_filter_test.cc", "src/mod/personal/private_chat_filter.cc" }, .flags = flags });
+        addFixture(ctx, build_tests, test_mod, "personal-private-chat-tests", module);
+    }
+    {
+        const module = ctx.createModule(true);
+        module.addIncludePath(b.path("src/mod"));
+        module.addCSourceFiles(.{ .files = &.{ "tests/stronghold_readiness_test.cc", "src/mod/personal/stronghold_readiness.cc" }, .flags = flags });
+        addFixture(ctx, build_tests, test_mod, "personal-stronghold-tests", module);
+    }
+
     // The action queue decisions in src/mod, header-only.
+    {
+        const module = ctx.createModule(true);
+        module.addIncludePath(b.path("src/mod"));
+        deps.nlohmannJson(ctx).linkInto(module);
+        module.addCSourceFile(.{ .file = b.path("tests/website_crews.cc"), .flags = flags });
+        addFixture(ctx, build_tests, test_mod, "website-crew-tests", module);
+    }
+    {
+        const module = ctx.createModule(true);
+        module.addIncludePath(b.path("src/mod"));
+        module.addCSourceFile(.{ .file = b.path("tests/hostile_queue_selection.cc"), .flags = flags });
+        addFixture(ctx, build_tests, test_mod, "hostile-queue-selection-tests", module);
+    }
+
     {
         const module = ctx.createModule(true);
         module.addIncludePath(b.path("src/mod"));

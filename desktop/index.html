@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>STFC Alliance Intel</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<header><img src="/logo.png" alt="STFC" width="38" height="38"><div><strong>Alliance Intel</strong><small>Desktop companion</small></div><div class="connection"><span id="native-status" class="badge">Waiting for mod</span><span id="local-status" class="badge">Local sync unchecked</span></div></header>
+<nav aria-label="Views"><button data-tab="strongholds" aria-selected="true">Strongholds</button><button data-tab="scans">Scans &amp; Shields</button><button data-tab="battles">Battles</button><button data-tab="events">Events &amp; Alerts</button><button data-tab="pm">PM Protection</button></nav>
+<main>
+<div class="heading"><h1 id="view-title">Stronghold readiness</h1><span id="updated">No game snapshot received</span></div>
+<div id="notice" role="status" hidden></div>
+<section id="strongholds" class="view">
+<div class="controls"><label>Battle starts in <input id="delay" type="number" min="0" max="600" value="60"> sec</label><label>Maximum snapshot age <input id="age" type="number" min="30" max="600" value="600"> sec</label><label class="search"><span>Player</span><input id="search" type="search" placeholder="Name or player ID"></label></div>
+<div class="summary"><div><small>Known decay at start</small><strong id="total">0%</strong></div><div><small>Selected members</small><strong id="selected-count">0</strong></div><div><small>Incomplete observations</small><strong id="incomplete">0</strong></div><div class="target"><small>First-round target: 100%</small><progress id="progress" max="100" value="0"></progress><span id="readiness">Select participants</span></div></div>
+<div class="table-scroll"><table><thead><tr><th>Group</th><th>Player / Ship</th><th>Artifact</th><th>Stacks at start</th><th>Next expiry</th><th>Known decay</th><th>Observation</th></tr></thead><tbody id="players"></tbody></table></div>
+<p class="footnote">Ship observations only; missing or stale data is unknown. Artifact values are last observed. Percentages estimate first-round decay, not a battle outcome.</p>
+</section>
+<section id="scans" class="view" hidden><div id="scan-table"></div></section>
+<section id="battles" class="view" hidden><div id="battle-table"></div></section>
+<section id="events" class="view" hidden><h2>Active events</h2><div id="event-table"></div><h2>Open alerts</h2><div id="alert-table"></div></section>
+<section id="pm" class="view" hidden><div class="controls"><label><input type="checkbox" id="pm-enabled"> Filter private messages</label><label><input type="checkbox" id="pm-alliance"> Allow alliance roster</label><label><input type="checkbox" id="pm-block"> Also block in game</label></div><p id="pm-status" class="footnote"></p><p class="warning">Game blocking can affect messages outside private chat. Approving a sender here does not undo an existing game block.</p><form id="approve-form" class="controls"><label>Player ID <input id="approve-id" maxlength="256" required></label><button type="submit">Approve player</button></form><h2>Approved players</h2><div id="approved"></div><div class="heading"><h2>Filtered-message review</h2><button id="clear-review">Clear review</button></div><div id="review"></div></section>
+</main><footer>Local-only <span>127.0.0.1:8788</span><span id="network-note">Auto refresh: 2 seconds</span></footer><script type="module" src="/app.js"></script>
+</body></html>

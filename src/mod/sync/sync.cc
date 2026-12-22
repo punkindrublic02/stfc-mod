@@ -345,6 +345,10 @@ namespace
 
 // --- Shared state ---
 
+static std::atomic<RecordObserver> record_observer = nullptr;
+void SetRecordObserver(RecordObserver observer)
+{ record_observer.store(observer); }
+
 SharedState& State()
 {
   static auto& state = *new SharedState;
@@ -353,6 +357,8 @@ SharedState& State()
 
 void Publish(Stream stream, RecordSet records, uint64_t generation, Update mode)
 {
+  const auto observer = record_observer.load();
+  const auto observed = observer ? records : RecordSet{};
   auto& state = State();
   {
     std::scoped_lock lock(state.mutex);
@@ -361,6 +367,7 @@ void Publish(Stream stream, RecordSet records, uint64_t generation, Update mode)
   }
   // Wakes the upload threads only when a stream actually changed.
   state.ready.notify_all();
+  if (observer) observer(stream, observed, generation);
 }
 
 bool HasBattle(uint64_t id, uint64_t generation)

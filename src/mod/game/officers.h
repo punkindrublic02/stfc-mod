@@ -4,7 +4,15 @@
 
 #include "ui.h"
 
+#include "app.h"
 #include <il2cpp/il2cpp.h>
+
+struct OfficerManager : MonoSingleton<OfficerManager> {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.Officers", "OfficerManager">;
+
+  bool AreBelowDeckPresetSlotsUnlocked()
+  { return Call<"AreBelowDeckPresetSlotsUnlocked", bool>(); }
+};
 
 struct OfficerAssignmentViewController : unity::Behaviour {
   using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.OfficerAssignment", "OfficerAssignmentViewController">;

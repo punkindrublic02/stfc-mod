@@ -522,6 +522,9 @@ void ProcessOwnProfile(const Input& input);
 
 // sync.cc. Publish drops records from an older session.
 void Publish(Stream stream, RecordSet records, uint64_t generation, Update mode = Update::kMerge);
+// Optional local observer. It receives copied canonical records, never game session credentials or raw packets.
+using RecordObserver = void (*)(Stream, const RecordSet&, uint64_t);
+void SetRecordObserver(RecordObserver observer);
 bool HasBattle(uint64_t id, uint64_t generation);
 // The record a stream holds under `key` in this session, or null. Processors read earlier responses through it.
 std::shared_ptr<const json> LoadRecord(Stream stream, const json& key, uint64_t generation);

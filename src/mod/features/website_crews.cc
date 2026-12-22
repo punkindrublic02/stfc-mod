@@ -1,0 +1,251 @@
+// [control].website_crews and website_sync_target: account-scoped website crews, consumed only by native Save.
+
+#include "config.h"
+#include "features/features.h"
+#include "features/website_crew_logic.h"
+#include "game/officers.h"
+#include "game/server.h"
+
+#include <cpr/cpr.h>
+#include <curl/curl.h>
+#include <il2cpp/hook.h>
+#include <spdlog/spdlog.h>
+
+#include <chrono>
+#include <condition_variable>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <thread>
+
+namespace
+{
+using WebsiteJson = nlohmann::json;
+struct WebsiteConnection {
+  std::string base, token, player;
+  bool        operator==(const WebsiteConnection&) const = default;
+};
+struct WebsiteCrewState {
+  std::mutex                           mutex;
+  std::condition_variable              wake;
+  std::optional<WebsiteConnection>     connection;
+  std::optional<website_crew::Request> pending;
+  std::optional<WebsiteJson>           report;
+  uint64_t                             generation = 0;
+};
+// Process lifetime, like the sync workers. Reload only invalidates session state; it never joins a network thread.
+WebsiteCrewState& WebsiteState()
+{
+  static auto* state = new WebsiteCrewState;
+  return *state;
+}
+int64_t WebsiteNow()
+{
+  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+      .count();
+}
+std::string WebsitePlayer()
+{
+  auto* manager = UserProfileManager::Instance();
+  auto* profile = manager ? manager->GetLocalUserProfile() : nullptr;
+  return profile ? il2cpp::ToUtf8(profile->UserId()) : std::string{};
+}
+
+std::optional<std::string> WebsiteBase(const std::string& url)
+{
+  std::unique_ptr<CURLU, decltype(&curl_url_cleanup)> parsed(curl_url(), curl_url_cleanup);
+  if (!parsed || curl_url_set(parsed.get(), CURLUPART_URL, url.c_str(), 0) != CURLUE_OK)
+    return {};
+  const auto part = [&](CURLUPart key) {
+    char*       raw = nullptr;
+    std::string result;
+    if (curl_url_get(parsed.get(), key, &raw, 0) == CURLUE_OK)
+      result = raw;
+    curl_free(raw);
+    return result;
+  };
+  const auto scheme = part(CURLUPART_SCHEME), host = part(CURLUPART_HOST), path = part(CURLUPART_PATH);
+  const bool local = host == "127.0.0.1" || host == "localhost" || host == "[::1]";
+  if (host.empty() || (scheme != "https" && !(scheme == "http" && local)) || path != "/submit"
+      || !part(CURLUPART_USER).empty() || !part(CURLUPART_PASSWORD).empty() || !part(CURLUPART_QUERY).empty()
+      || !part(CURLUPART_FRAGMENT).empty())
+    return {};
+  curl_url_set(parsed.get(), CURLUPART_PATH, "/", 0);
+  auto base = part(CURLUPART_URL);
+  if (base.ends_with('/'))
+    base.pop_back();
+  return base;
+}
+
+void ResetWebsiteCrews()
+{
+  auto&           state = WebsiteState();
+  std::lock_guard lock(state.mutex);
+  ++state.generation;
+  state.connection.reset();
+  state.pending.reset();
+  state.report.reset();
+  state.wake.notify_all();
+}
+
+void WebsiteWorker()
+{
+  auto& state = WebsiteState();
+  for (;;) {
+    std::unique_lock lock(state.mutex);
+    state.wake.wait_for(lock, std::chrono::seconds(3));
+    if (!state.connection)
+      continue;
+    const auto connection = *state.connection;
+    const auto generation = state.generation;
+    const bool reporting  = state.report.has_value();
+    if (!reporting && state.pending)
+      continue;
+    const auto body = reporting ? *state.report : WebsiteJson{{"player_id", connection.player}};
+    lock.unlock();
+    try {
+      cpr::Session http;
+      http.SetUrl(connection.base + (reporting ? "/mod/crew-requests/status" : "/mod/crew-requests/claim"));
+      http.SetHeader({{"Content-Type", "application/json"}, {"stfc-sync-token", connection.token}});
+      http.SetRedirect(cpr::Redirect{0, false});
+      http.SetConnectTimeout(cpr::ConnectTimeout{1500});
+      http.SetTimeout(cpr::Timeout{3000});
+      http.SetBody(cpr::Body{body.dump()});
+      const auto response = http.Post();
+      lock.lock();
+      if (generation != state.generation || !state.connection || *state.connection != connection)
+        continue;
+      if (reporting) {
+        if ((response.status_code >= 200 && response.status_code < 300) || response.status_code == 409)
+          state.report.reset();
+        continue;
+      }
+      if (response.status_code != 200 || response.text.size() > 16384)
+        continue;
+      const auto json = WebsiteJson::parse(response.text, nullptr, false);
+      if (!json.is_object() || !json.contains("request") || json["request"].is_null())
+        continue;
+      auto request = website_crew::Parse(json["request"], connection.player, WebsiteNow());
+      if (!request)
+        continue;
+      state.pending = std::move(request);
+      spdlog::info("[WebsiteCrews] Received crew '{}' with {} officers; awaiting native Slot 1 Save",
+                   state.pending->name, state.pending->officers.size());
+    } catch (const std::exception&) {
+      // Retry transport/status only. Delivered crews are never automatically submitted to the game or replayed.
+    }
+  }
+}
+
+void WebsiteCrewFrame()
+{
+  static Throttle throttle(std::chrono::seconds(1));
+  if (!throttle.Due())
+    return;
+  const auto& control = Config::Get().control;
+  if (!control.website_crews) {
+    ResetWebsiteCrews();
+    return;
+  }
+  const auto sync   = Config::Sync::Get();
+  const auto target = sync->targets.find(control.website_sync_target);
+  if (target == sync->targets.end() || target->second.token.empty() || !target->second.verify_ssl) {
+    ResetWebsiteCrews();
+    return;
+  }
+  const auto base   = WebsiteBase(target->second.url);
+  const auto player = WebsitePlayer();
+  if (!base || player.empty()) {
+    ResetWebsiteCrews();
+    return;
+  }
+  WebsiteConnection connection{*base, target->second.token, player};
+  auto&             state = WebsiteState();
+  std::lock_guard   lock(state.mutex);
+  if (!state.connection || *state.connection != connection) {
+    ++state.generation;
+    state.pending.reset();
+    state.report.reset();
+    state.connection = std::move(connection);
+    state.wake.notify_all();
+  }
+  if (state.pending && state.pending->expires <= WebsiteNow())
+    state.pending.reset();
+}
+
+void OfficerManager_SaveOfficerPreset_WebsiteHook(auto original, OfficerManager* _this, Il2CppString* name,
+                                                  int32_t order, int64_t slot, il2cpp::List<int64_t>* officers,
+                                                  il2cpp::Object* callbacks)
+{
+  std::optional<website_crew::Request> request;
+  uint64_t                             request_generation = 0;
+  auto&                                state              = WebsiteState();
+  if (order == 1 && Config::Get().control.website_crews) {
+    const auto player = WebsitePlayer();
+    const auto sync   = Config::Sync::Get();
+    const auto target = sync->targets.find(Config::Get().control.website_sync_target);
+    const auto base   = target != sync->targets.end() ? WebsiteBase(target->second.url) : std::optional<std::string>{};
+    std::lock_guard lock(state.mutex);
+    if (base && state.connection && state.connection->base == *base && state.connection->player == player
+        && target->second.verify_ssl && state.connection->token == target->second.token && state.pending
+        && state.pending->player == player && state.pending->expires > WebsiteNow()) {
+      request            = std::move(state.pending);
+      request_generation = state.generation;
+      state.pending.reset();
+    }
+  }
+  if (!request) {
+    original(_this, name, order, slot, officers, callbacks);
+    return;
+  }
+  // Clone rather than alter the UI's live list. This hook only runs after the user's native Save action.
+  auto* replacement = officers ? officers->GetRange(0, 0) : nullptr;
+  bool  valid       = replacement && (request->officers.size() <= 3 || _this->AreBelowDeckPresetSlotsUnlocked());
+  if (valid) {
+    for (const auto id : request->officers)
+      replacement->Add(id);
+    valid = replacement->Count() == static_cast<int32_t>(request->officers.size());
+    for (int32_t i = 0; valid && i < replacement->Count(); ++i)
+      valid = (*replacement)[i] == request->officers[static_cast<size_t>(i)];
+  }
+  if (valid)
+    original(_this, il2cpp::NewString(request->name), order, slot, replacement, callbacks);
+  else
+    original(_this, name, order, slot, officers, callbacks);
+  {
+    std::lock_guard lock(state.mutex);
+    if (state.generation != request_generation)
+      return;
+    state.report = {
+        {"request_id", request->id},
+        {"player_id", request->player},
+        {"status", valid ? "submitted" : "rejected"},
+        {"reason",
+         valid
+             ? "Native preset save submitted; server confirmation is not yet known"
+             : "Website crew not applied; native Save left unchanged (list unavailable or below-deck presets locked)"}};
+  }
+  if (!valid) {
+    spdlog::warn("[WebsiteCrews] Website crew rejected; native Save left unchanged");
+    return;
+  }
+  state.wake.notify_all();
+}
+
+bool InstallWebsiteCrews()
+{
+  il2cpp::HookSet hooks("WebsiteCrews");
+  IL2CPP_STAGE(
+      hooks,
+      OfficerManager::Class::Method<void(Il2CppString*, int32_t, int64_t, il2cpp::List<int64_t>*, il2cpp::Object*)>(
+          "SaveOfficerPreset"),
+      OfficerManager_SaveOfficerPreset_WebsiteHook);
+  if (!hooks.Commit())
+    return false;
+  std::thread(WebsiteWorker).detach();
+  return true;
+}
+} // namespace
+
+const Feature kWebsiteCrews{"WebsiteCrews", &Config::Patches::websitecrewhooks, InstallWebsiteCrews, WebsiteCrewFrame,
+                            ResetWebsiteCrews};

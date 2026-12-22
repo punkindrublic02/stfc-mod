@@ -1037,6 +1037,25 @@ void StreamerText()
 
 int main()
 {
+  {
+    toml::table effective;
+    auto config = Config::Parse(toml::table{}, effective, false);
+    Check(config->control.hostile_queue_t_click && config->patches.hostilequeueselectionhooks,
+          "clean queue selection enabled by default");
+    Check(!config->patches.loadingscreenhooks && !config->patches.transitionscreenhooks
+              && !config->patches.loadingtiphooks,
+          "clean build preserves native loading and transition screens by default");
+    config = Config::Parse(toml::parse("[control]\nhostile_queue_t_click = false\n"
+                                     "[patches]\nhostilequeueselectionhooks = false"), effective, false);
+    Check(!config->control.hostile_queue_t_click && !config->patches.hostilequeueselectionhooks,
+          "queue selection and its install switch can both be disabled");
+    config = Config::Parse(toml::parse("[desktop]\nenabled = true\n[python]\nbridge_enabled = true\n"
+                                     "[private_chat]\nenabled = true\nallow_alliance = true\nauto_block = false\n"
+                                     "approved_player_ids = 'friend-id'"), effective, false);
+    Check(config->personal.desktop_enabled && config->personal.python_bridge && config->personal.enabled
+              && config->personal.allow_alliance && !config->personal.auto_block
+              && config->personal.approved_player_ids == "friend-id", "personal settings parse without legacy Config");
+  }
   ShipHints();
   StringHelpers();
   Timestamps();

@@ -1,0 +1,7 @@
+{
+  "name": "stfc-desktop-companion",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node server.mjs", "test": "node --test server.test.mjs" },
+  "engines": { "node": ">=20" }
+}

@@ -149,6 +149,15 @@ struct ShipFilter {
 class Config final
 {
 public:
+  struct Personal {
+    bool desktop_enabled = false;
+    bool python_bridge = false;
+    bool enabled = false;
+    bool allow_alliance = true;
+    bool auto_block = false;
+    std::string approved_player_ids;
+    bool operator==(const Personal&) const = default;
+  } personal;
   // Game thread only. Call it again rather than keeping the reference: a reload replaces the settings.
   [[nodiscard]] static Config& Get();
   // Re-reads the settings file and makes it current, rebinding shortcuts. A file that does not parse keeps the
@@ -174,7 +183,10 @@ public:
   // Hook groups, one per [patches] key in alphabetical order. Users switch one off when another mod (such as a
   // BepInEx plugin) hooks the same methods, or a game update breaks it. Read once: hooks install at startup.
   struct Patches {
+    bool personalhooks = true;
     bool actionqueuerecoveryhooks   = true;
+    bool hostilequeueselectionhooks = true;
+    bool websitecrewhooks          = true;
     bool alliancegamesstorehooks    = true;
     bool artifactexchangehooks      = true;
     bool artifactsearchhooks        = true;
@@ -203,8 +215,8 @@ public:
     bool hotkeyhooks                = true;
     bool instantcargocounterhooks   = true;
     bool interiorzoomhooks          = true;
-    bool loadingscreenhooks         = true;
-    bool loadingtiphooks            = true;
+    bool loadingscreenhooks         = false;
+    bool loadingtiphooks            = false;
     bool lowerdeckshooks            = true;
     bool miscpatches                = true;
     bool missionhudtweakshooks      = true;
@@ -222,7 +234,7 @@ public:
     bool testpatches                = true;
     bool thinqueueprotectionhooks   = true;
     bool toastbannerhooks           = true;
-    bool transitionscreenhooks      = true;
+    bool transitionscreenhooks      = false;
     bool uiscalehooks               = true;
     bool zoomhooks                  = true;
 
@@ -234,6 +246,9 @@ public:
     bool primary_requires_visible_target = false;
     bool kirshara_fixes                  = true;
     bool queue_enabled                   = true;
+    bool hostile_queue_t_click           = true;
+    bool website_crews                   = false;
+    std::string website_sync_target      = "alliance";
     bool hotkeys_enabled                 = true;
     bool hotkeys_extended                = true;
     bool use_scopely_hotkeys             = false;

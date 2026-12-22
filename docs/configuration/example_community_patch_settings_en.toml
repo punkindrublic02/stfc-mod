@@ -126,6 +126,9 @@ hotkeys_extended = true
 
 # If you have the Kir'Shara artifact, should the queue be enabled by default?
 queue_enabled = true
+hostile_queue_t_click = true
+website_crews = false
+website_sync_target = "alliance"
 
 # If you prefer to use Scopely's hotkeys set this to true
 use_scopely_hotkeys = false
@@ -305,12 +308,15 @@ zoom = 5000.0
 #  <[=====================================================]>
 
 [patches]
+personalhooks = true
 
 # Subgroup: Leave Well Alone
 # --------------------------
 
 # Enable recovery of interrupted action queues.
 actionqueuerecoveryhooks = true
+hostilequeueselectionhooks = true
+websitecrewhooks = true
 
 # Enable Alliance Games store hooks.
 alliancegamesstorehooks = true
@@ -365,8 +371,8 @@ instantcargocounterhooks = true
 
 # Enable station-interior zoom hooks.
 interiorzoomhooks = true
-loadingscreenhooks = true
-loadingtiphooks = true
+loadingscreenhooks = false
+loadingtiphooks = false
 
 # Enable below-decks officer and battle-report technology displays.
 lowerdeckshooks = true
@@ -409,7 +415,7 @@ testpatches = true
 # Enable protection for thin action queues.
 thinqueueprotectionhooks = true
 toastbannerhooks = true
-transitionscreenhooks = true
+transitionscreenhooks = false
 uiscalehooks = true
 zoomhooks = true
 
@@ -1172,3 +1178,15 @@ url = "https://next.spocks.club/sync/ingress/"
 [sync.targets.spocksclub]
 token = ""
 url = "https://spocks.club/sync/ingress/"
+
+[desktop]
+enabled = false
+
+[python]
+bridge_enabled = false
+
+[private_chat]
+enabled = false
+allow_alliance = true
+auto_block = false
+approved_player_ids = ""
