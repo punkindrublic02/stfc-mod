@@ -1,5 +1,12 @@
 # Personal Overlay Development Build
 
+R5.2 adds rate-limited `[WebsiteCrews]` diagnostics for disabled configuration,
+missing targets, player identity, API failures, idle polling and native preset Saves.
+Crew transfer settings belong in the existing `[control]` table; duplicate TOML
+table headers cause the entire configuration file to fall back to defaults.
+The selected `website_sync_target` must name an existing personal sync target
+pointing at the same API/database used by the website. No token is logged.
+
 R5.1 fixes a Windows x64 Debug hook crash reproduced from the R5 crash dump.
 Clang can overwrite r10 while loading a hook's fifth and later arguments, before
 the hook wrapper reads the entry counter. The wrapper now reconstructs the same

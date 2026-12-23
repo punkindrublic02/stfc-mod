@@ -13,6 +13,7 @@
 
 #include <chrono>
 #include <condition_variable>
+#include <format>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -90,7 +91,20 @@ void ResetWebsiteCrews()
 
 void WebsiteWorker()
 {
-  auto& state = WebsiteState();
+  auto&       state = WebsiteState();
+  std::string last_status;
+  int64_t     last_status_at = 0;
+  const auto  status         = [&](const std::string& message, bool warning = false) {
+    const auto now = WebsiteNow();
+    if (message == last_status && now - last_status_at < 60000)
+      return;
+    last_status    = message;
+    last_status_at = now;
+    if (warning)
+      spdlog::warn("[WebsiteCrews] {}", message);
+    else
+      spdlog::info("[WebsiteCrews] {}", message);
+  };
   for (;;) {
     std::unique_lock lock(state.mutex);
     state.wake.wait_for(lock, std::chrono::seconds(3));
@@ -115,24 +129,44 @@ void WebsiteWorker()
       lock.lock();
       if (generation != state.generation || !state.connection || *state.connection != connection)
         continue;
+      if (response.status_code < 200 || response.status_code >= 300) {
+        status(std::format(
+                   "{} failed: HTTP {}, transport error {}. Check API availability, personal token and player link",
+                   reporting ? "Status report" : "Crew claim", response.status_code,
+                   static_cast<int>(response.error.code)),
+               true);
+      }
       if (reporting) {
         if ((response.status_code >= 200 && response.status_code < 300) || response.status_code == 409)
           state.report.reset();
         continue;
       }
-      if (response.status_code != 200 || response.text.size() > 16384)
+      if (response.status_code != 200)
         continue;
+      if (response.text.size() > 16384) {
+        status("Crew claim response exceeded size limit; ignored", true);
+        continue;
+      }
       const auto json = WebsiteJson::parse(response.text, nullptr, false);
-      if (!json.is_object() || !json.contains("request") || json["request"].is_null())
+      if (!json.is_object() || !json.contains("request")) {
+        status("Crew claim response was not the expected JSON; check the configured API endpoint", true);
         continue;
+      }
+      if (json["request"].is_null()) {
+        status("Connected; no queued crew for this personal token and player");
+        continue;
+      }
       auto request = website_crew::Parse(json["request"], connection.player, WebsiteNow());
-      if (!request)
+      if (!request) {
+        status("Crew request rejected: expired, wrong player, or invalid officer layout", true);
         continue;
+      }
       state.pending = std::move(request);
       spdlog::info("[WebsiteCrews] Received crew '{}' with {} officers; awaiting native Slot 1 Save",
                    state.pending->name, state.pending->officers.size());
     } catch (const std::exception&) {
       // Retry transport/status only. Delivered crews are never automatically submitted to the game or replayed.
+      status("Crew request processing failed; waiting for next poll", true);
     }
   }
 }
@@ -142,26 +176,37 @@ void WebsiteCrewFrame()
   static Throttle throttle(std::chrono::seconds(1));
   if (!throttle.Due())
     return;
-  const auto& control = Config::Get().control;
+  const auto&        control = Config::Get().control;
+  static std::string last_configuration;
+  const auto         configuration = [&](const std::string& message) {
+    if (last_configuration != message) {
+      last_configuration = message;
+      spdlog::info("[WebsiteCrews] {}", message);
+    }
+  };
   if (!control.website_crews) {
+    configuration("Disabled: set website_crews = true in the existing [control] table");
     ResetWebsiteCrews();
     return;
   }
   const auto sync   = Config::Sync::Get();
   const auto target = sync->targets.find(control.website_sync_target);
   if (target == sync->targets.end() || target->second.token.empty() || !target->second.verify_ssl) {
+    configuration("Configured target is missing, has no token, or disables TLS verification");
     ResetWebsiteCrews();
     return;
   }
   const auto base   = WebsiteBase(target->second.url);
   const auto player = WebsitePlayer();
   if (!base || player.empty()) {
+    configuration(!base ? "Target must use a supported /submit URL" : "Waiting for local game player identity");
     ResetWebsiteCrews();
     return;
   }
   WebsiteConnection connection{*base, target->second.token, player};
-  auto&             state = WebsiteState();
-  std::lock_guard   lock(state.mutex);
+  configuration(std::format("Polling {} for the current player via target '{}'", *base, control.website_sync_target));
+  auto&           state = WebsiteState();
+  std::lock_guard lock(state.mutex);
   if (!state.connection || *state.connection != connection) {
     ++state.generation;
     state.pending.reset();
@@ -169,14 +214,17 @@ void WebsiteCrewFrame()
     state.connection = std::move(connection);
     state.wake.notify_all();
   }
-  if (state.pending && state.pending->expires <= WebsiteNow())
+  if (state.pending && state.pending->expires <= WebsiteNow()) {
+    spdlog::warn("[WebsiteCrews] Pending crew expired without a matching preset Save");
     state.pending.reset();
+  }
 }
 
 void OfficerManager_SaveOfficerPreset_WebsiteHook(auto original, OfficerManager* _this, Il2CppString* name,
                                                   int32_t order, int64_t slot, il2cpp::List<int64_t>* officers,
                                                   il2cpp::Object* callbacks)
 {
+  spdlog::debug("[WebsiteCrews] Native officer preset Save: order={}, slot={}", order, slot);
   std::optional<website_crew::Request> request;
   uint64_t                             request_generation = 0;
   auto&                                state              = WebsiteState();
@@ -195,6 +243,7 @@ void OfficerManager_SaveOfficerPreset_WebsiteHook(auto original, OfficerManager*
     }
   }
   if (!request) {
+    spdlog::debug("[WebsiteCrews] No matching pending import; native preset Save unchanged");
     original(_this, name, order, slot, officers, callbacks);
     return;
   }
@@ -212,6 +261,8 @@ void OfficerManager_SaveOfficerPreset_WebsiteHook(auto original, OfficerManager*
     original(_this, il2cpp::NewString(request->name), order, slot, replacement, callbacks);
   else
     original(_this, name, order, slot, officers, callbacks);
+  if (valid)
+    spdlog::info("[WebsiteCrews] Submitted imported officers through native preset Save; awaiting game confirmation");
   {
     std::lock_guard lock(state.mutex);
     if (state.generation != request_generation)
