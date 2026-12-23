@@ -5,6 +5,7 @@
 #include "features/website_crew_logic.h"
 #include "game/officers.h"
 #include "game/server.h"
+#include "sync/http.h"
 
 #include <cpr/cpr.h>
 #include <curl/curl.h>
@@ -23,7 +24,7 @@ namespace
 {
 using WebsiteJson = nlohmann::json;
 struct WebsiteConnection {
-  std::string base, token, player;
+  std::string base, token, player, proxy;
   bool        operator==(const WebsiteConnection&) const = default;
 };
 struct WebsiteCrewState {
@@ -118,20 +119,20 @@ void WebsiteWorker()
     const auto body = reporting ? *state.report : WebsiteJson{{"player_id", connection.player}};
     lock.unlock();
     try {
-      cpr::Session http;
-      http.SetUrl(connection.base + (reporting ? "/mod/crew-requests/status" : "/mod/crew-requests/claim"));
-      http.SetHeader({{"Content-Type", "application/json"}, {"stfc-sync-token", connection.token}});
-      http.SetRedirect(cpr::Redirect{0, false});
-      http.SetConnectTimeout(cpr::ConnectTimeout{1500});
-      http.SetTimeout(cpr::Timeout{3000});
-      http.SetBody(cpr::Body{body.dump()});
-      const auto response = http.Post();
+      SyncTargetConfig target;
+      target.token = connection.token;
+      target.proxy = connection.proxy;
+      target.url   = connection.base + (reporting ? "/mod/crew-requests/status" : "/mod/crew-requests/claim");
+      auto http    = data_sync::NewTargetSession(target);
+      http->SetRedirect(cpr::Redirect{0, false});
+      http->SetBody(cpr::Body{body.dump()});
+      const auto response = http->Post();
       lock.lock();
       if (generation != state.generation || !state.connection || *state.connection != connection)
         continue;
       if (response.status_code < 200 || response.status_code >= 300) {
         status(std::format(
-                   "{} failed: HTTP {}, transport error {}. Check API availability, personal token and player link",
+                   "{} failed: HTTP {}, transport error {}. Check API availability and configured upload target/token",
                    reporting ? "Status report" : "Crew claim", response.status_code,
                    static_cast<int>(response.error.code)),
                true);
@@ -203,7 +204,7 @@ void WebsiteCrewFrame()
     ResetWebsiteCrews();
     return;
   }
-  WebsiteConnection connection{*base, target->second.token, player};
+  WebsiteConnection connection{*base, target->second.token, player, target->second.proxy};
   configuration(std::format("Polling {} for the current player via target '{}'", *base, control.website_sync_target));
   auto&           state = WebsiteState();
   std::lock_guard lock(state.mutex);
@@ -235,8 +236,9 @@ void OfficerManager_SaveOfficerPreset_WebsiteHook(auto original, OfficerManager*
     const auto base   = target != sync->targets.end() ? WebsiteBase(target->second.url) : std::optional<std::string>{};
     std::lock_guard lock(state.mutex);
     if (base && state.connection && state.connection->base == *base && state.connection->player == player
-        && target->second.verify_ssl && state.connection->token == target->second.token && state.pending
-        && state.pending->player == player && state.pending->expires > WebsiteNow()) {
+        && target->second.verify_ssl && state.connection->token == target->second.token
+        && state.connection->proxy == target->second.proxy && state.pending && state.pending->player == player
+        && state.pending->expires > WebsiteNow()) {
       request            = std::move(state.pending);
       request_generation = state.generation;
       state.pending.reset();

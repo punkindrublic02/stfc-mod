@@ -1,5 +1,11 @@
 # Personal Overlay Development Build
 
+R5.3 shares the battle-log target's HTTP session builder for crew transfer.
+The token, proxy and standard authorization headers come from the selected existing
+TOML sync target; crew transfer has no independent token setting. The website owns
+crews by the authenticated api_clients ID. A native game player ID is checked on
+delivery, and existing nonempty player mappings remain enforced.
+
 R5.2 adds rate-limited `[WebsiteCrews]` diagnostics for disabled configuration,
 missing targets, player identity, API failures, idle polling and native preset Saves.
 Crew transfer settings belong in the existing `[control]` table; duplicate TOML

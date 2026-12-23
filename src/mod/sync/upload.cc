@@ -1,5 +1,6 @@
 // Each sync target's upload thread: takes the next upload from its Delivery and POSTs it, outside the state lock.
 
+#include "sync/http.h"
 #include "sync/sync.h"
 #include "version.h"
 
@@ -11,31 +12,29 @@
 namespace data_sync
 {
 static std::atomic<NetworkObserver> network_observer = nullptr;
-void SetNetworkObserver(NetworkObserver observer) { network_observer.store(observer); }
-namespace
+void                                SetNetworkObserver(NetworkObserver observer)
+{ network_observer.store(observer); }
+// Set up once per target configuration; a reload that changes the target makes a new one. Owned by the target's
+// thread alone.
+std::unique_ptr<cpr::Session> NewTargetSession(const SyncTargetConfig& config)
 {
-  // Set up once per target configuration; a reload that changes the target makes a new one. Owned by the target's
-  // thread alone.
-  std::unique_ptr<cpr::Session> NewTargetSession(const SyncTargetConfig& config)
-  {
-    auto http = std::make_unique<cpr::Session>();
-    http->SetUrl(config.url);
-    http->SetUserAgent("stfc community mod " VER_FILE_VERSION_STR " (libcurl/" LIBCURL_VERSION ")");
-    http->SetAcceptEncoding(cpr::AcceptEncoding{});
-    http->SetHttpVersion(cpr::HttpVersion{cpr::HttpVersionCode::VERSION_1_1});
-    http->SetRedirect(cpr::Redirect{3, true, false, cpr::PostRedirectFlags::POST_ALL});
-    http->SetConnectTimeout(cpr::ConnectTimeout{3'000});
-    http->SetTimeout(cpr::Timeout{10'000});
-    if (!config.proxy.empty())
-      http->SetProxies({{"http", config.proxy}, {"https", config.proxy}});
-    if (!config.verify_ssl)
-      http->SetSslOptions(cpr::Ssl(cpr::ssl::VerifyHost{false}, cpr::ssl::VerifyPeer{false}, cpr::ssl::NoRevoke{true}));
-    http->SetHeader({{"Content-Type", "application/json"},
-                     {"X-Powered-By", "stfc community mod/" VER_FILE_VERSION_STR},
-                     {"stfc-sync-token", config.token}});
-    return http;
-  }
-} // namespace
+  auto http = std::make_unique<cpr::Session>();
+  http->SetUrl(config.url);
+  http->SetUserAgent("stfc community mod " VER_FILE_VERSION_STR " (libcurl/" LIBCURL_VERSION ")");
+  http->SetAcceptEncoding(cpr::AcceptEncoding{});
+  http->SetHttpVersion(cpr::HttpVersion{cpr::HttpVersionCode::VERSION_1_1});
+  http->SetRedirect(cpr::Redirect{3, true, false, cpr::PostRedirectFlags::POST_ALL});
+  http->SetConnectTimeout(cpr::ConnectTimeout{3'000});
+  http->SetTimeout(cpr::Timeout{10'000});
+  if (!config.proxy.empty())
+    http->SetProxies({{"http", config.proxy}, {"https", config.proxy}});
+  if (!config.verify_ssl)
+    http->SetSslOptions(cpr::Ssl(cpr::ssl::VerifyHost{false}, cpr::ssl::VerifyPeer{false}, cpr::ssl::NoRevoke{true}));
+  http->SetHeader({{"Content-Type", "application/json"},
+                   {"X-Powered-By", "stfc community mod/" VER_FILE_VERSION_STR},
+                   {"stfc-sync-token", config.token}});
+  return http;
+}
 
 // The registry owns the target; this thread only borrows it per upload, so a removed target finishes its request
 // and then the thread ends, without the game thread joining it.
@@ -84,7 +83,7 @@ void UploadTarget(std::weak_ptr<Delivery> target, std::string name)
       const auto response = http->Post();
       if (const auto observer = network_observer.load())
         observer(config.url, static_cast<int>(response.status_code), response.elapsed * 1000);
-      success             = response.status_code >= 200 && response.status_code < 300;
+      success = response.status_code >= 200 && response.status_code < 300;
       if (success)
         logging::Debug("upload", label, "sent {} records in {:.0f} ms", records.size(), response.elapsed * 1'000);
       else
