@@ -2,6 +2,7 @@
 
 [patches]
 personalhooks = true
+overlayhooks = true
 hostilequeueselectionhooks = true
 objecttracker = true
 loadingscreenhooks = false
@@ -23,6 +24,7 @@ loader_transition_black = true
 loader_tip_enabled = false
 
 [sync]
+quick_scan = false
 battlelogs = true
 logging = true
 

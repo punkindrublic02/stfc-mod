@@ -789,6 +789,7 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
       {"bufffixhooks", &Patches::bufffixhooks},
       {"cargoformathooks", &Patches::cargoformathooks},
       {"personalhooks", &Patches::personalhooks},
+      {"overlayhooks", &Patches::overlayhooks},
       {"opcindicatorhooks", &Patches::opcindicatorhooks},
       {"chatpatches", &Patches::chatpatches},
       {"chattitledisplayhooks", &Patches::chattitledisplayhooks},

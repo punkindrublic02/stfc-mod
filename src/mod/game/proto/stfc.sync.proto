@@ -5,10 +5,30 @@ option optimize_for = LITE_RUNTIME;
 // Messages the game doesn't declare. Kept out of the generated Digit.*.proto so regenerating doesn't drop them.
 
 import "Digit.PrimeServer.Models.proto";
+import "google/protobuf/timestamp.proto";
 
 package Digit.PrimeServer.Models;
 
 // MyDeployedFleets payload, keyed by fleet id
 message MyDeployedFleetsResponse {
   map<int64, DeployedFleet> fleets = 1;
+}
+
+// Wire-compatible personal scan subset. Owner bytes are not text until validated.
+message PersonalStarbaseScan {
+  bytes owner_user_id = 1;
+  map<int64, int64> resources = 4;
+  int32 num_drydocks = 5;
+  int32 num_defence_platforms = 6;
+  float current_shield_hp = 7;
+  float max_shield_hp = 8;
+  float current_hp = 9;
+  float max_hp = 10;
+  StarbaseShield player_shield = 12;
+  google.protobuf.Timestamp ceasefire_broken_at = 17;
+  bytes owner_id = 18;
+  int32 alliance_starbase_level = 19;
+}
+message PersonalStarbaseScanResponse {
+  PersonalStarbaseScan scan = 1;
 }

@@ -7,7 +7,9 @@
 #include "personal/private_chat_filter.h"
 #include "personal/stronghold_readiness.h"
 #include "personal/transport.h"
+#include "personal/overlaylog.h"
 #include "sync/sync.h"
+#include "text.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -24,11 +26,37 @@ il2cpp::GcHandle                personal_chat_service;
 std::optional<Config::Personal> personal_settings;
 std::atomic_bool                personal_filter_enabled = false;
 
+void PersonalNetwork(std::string_view url, int status, double elapsed)
+{
+  std::string safe(url.substr(0, url.find_first_of("?#")));
+  const auto scheme = safe.find("://");
+  const auto at = safe.find('@', scheme == std::string::npos ? 0 : scheme + 3);
+  if (at != std::string::npos && scheme != std::string::npos) safe.erase(scheme + 3, at - scheme - 2);
+  AddNetworkRequest(safe, "POST", status, elapsed);
+}
+
 void PersonalRecords(data_sync::Stream stream, const data_sync::RecordSet& records, uint64_t generation)
 {
+  const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+  if (stream == data_sync::Stream::kBuffs) {
+    std::vector<StrongholdBuff> buffs;
+    for (const auto& [key, row] : records) {
+      const auto& expiry = row.at("expiry_time");
+      const auto expires = expiry.is_number_integer() ? expiry.get<int64_t>()
+          : expiry.is_string() ? ParseUtcTimestamp(expiry.get<std::string>()).value_or(0) : 0;
+      buffs.push_back({row.at("bid").get<int64_t>(), expires, 0});
+    }
+    ObserveLocalStrongholdBuffs(buffs, now);
+  }
+  if (stream == data_sync::Stream::kResearch)
+    for (const auto& [key, row] : records)
+      if (row.value("rid", int64_t{}) == 3295558333LL) ObserveLocalStrongholdArtifact(row.value("level", 0), now);
   const char* type = "sync_record";
   using Stream     = data_sync::Stream;
   switch (stream) {
+    case Stream::kQuickScans:
+      type = "quick_scan_results";
+      break;
     case Stream::kBattles:
       type = "battlelog";
       break;
@@ -116,6 +144,7 @@ void PersonalFrame()
   if (!throttle.Due())
     return;
   const auto settings = Config::Get().personal;
+  if (Config::Get().patches.overlayhooks) RefreshPersonalOverlayData();
   if (!personal_settings || *personal_settings != settings) {
     ConfigurePrivateChatFilter(settings.enabled, settings.allow_alliance, settings.auto_block,
                                settings.approved_player_ids, File::Config() + ".private-chat.json");
@@ -140,7 +169,8 @@ void PersonalFrame()
     RefreshPersonalRoster(service.Get<PersonalChatService>());
   const auto pm = GetPrivateChatStatus();
   ConfigurePersonalTransport(settings.desktop_enabled, settings.python_bridge, data_sync::SessionGeneration());
-  data_sync::SetRecordObserver(settings.python_bridge ? PersonalRecords : nullptr);
+  data_sync::SetRecordObserver(PersonalRecords);
+  data_sync::SetNetworkObserver(Config::Get().patches.overlayhooks ? PersonalNetwork : nullptr);
   nlohmann::json players = nlohmann::json::array(), review = nlohmann::json::array();
   for (const auto& row : GetStrongholdPlayers()) {
     nlohmann::json buffs = nlohmann::json::array();
@@ -205,9 +235,11 @@ void ResetPersonal()
   personal_chat_service.Reset();
   personal_settings.reset();
   ResetPrivateChatSession();
+  ResetPersonalOverlayData();
   SetStrongholdIdentity("", 0);
   ConfigurePersonalTransport(false, false, 0);
   data_sync::SetRecordObserver(nullptr);
+  data_sync::SetNetworkObserver(nullptr);
 }
 
 bool InstallPersonal()
@@ -223,6 +255,7 @@ bool InstallPersonal()
 void PersonalShip_Hook(auto original, PreScanTargetWidget* _this, il2cpp::Object* fleet)
 {
   original(_this, fleet);
+  CapturePersonalOverlayTarget(_this);
   const auto& settings = Config::Get().personal;
   if (!settings.desktop_enabled)
     return;

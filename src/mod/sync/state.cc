@@ -80,6 +80,7 @@ namespace
       Spec{Stream::kTerritories, &SyncConfig::territories, "territory", FullSync::kInitial, "lost_territory",
            "territory_id"},
       Spec{Stream::kTraits, &SyncConfig::traits, "trait"},
+      Spec{Stream::kQuickScans, &SyncConfig::quick_scan, "quick_scan_results"},
   };
   // Indexed by Stream.
   static_assert(kStreams.size() == static_cast<size_t>(Stream::kCount));

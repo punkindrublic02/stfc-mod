@@ -309,6 +309,7 @@ zoom = 5000.0
 
 [patches]
 personalhooks = true
+overlayhooks = false
 
 # Subgroup: Leave Well Alone
 # --------------------------
@@ -1036,6 +1037,7 @@ show_station_cargo = true
 #  <[========================================================================================]>
 
 [sync]
+quick_scan = false
 
 # Subgroup: Data
 # --------------

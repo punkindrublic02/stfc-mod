@@ -43,6 +43,7 @@ struct SyncConfig {
   bool        missions             = false;
   bool        officers             = false;
   bool        profile              = false;
+  bool        quick_scan           = false;
   bool        research             = false;
   bool        resources            = false;
   bool        ships                = false;
@@ -73,6 +74,7 @@ constexpr auto SyncOptions = std::to_array<SyncConfig::Option>({
     {"missions", &SyncConfig::missions},
     {"officers", &SyncConfig::officers, "officer"},
     {"profile", &SyncConfig::profile},
+    {"quick_scan", &SyncConfig::quick_scan},
     {"research", &SyncConfig::research},
     {"resources", &SyncConfig::resources},
     {"ships", &SyncConfig::ships},
@@ -184,6 +186,7 @@ public:
   // BepInEx plugin) hooks the same methods, or a game update breaks it. Read once: hooks install at startup.
   struct Patches {
     bool personalhooks = true;
+    bool overlayhooks = false;
     bool actionqueuerecoveryhooks   = true;
     bool hostilequeueselectionhooks = true;
     bool websitecrewhooks          = true;

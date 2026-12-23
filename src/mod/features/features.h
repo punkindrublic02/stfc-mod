@@ -68,6 +68,13 @@ extern const Feature kWebsiteCrews;
 extern const Feature kPersonalCompanion;
 extern const Feature kPersonalPrivateChat;
 extern const Feature kPersonalShipObservation;
+struct PreScanTargetWidget;
+void CapturePersonalOverlayTarget(PreScanTargetWidget* widget);
+void RefreshPersonalOverlayData();
+void ResetPersonalOverlayData();
+#if _WIN32
+extern const Feature kPersonalOverlay;
+#endif
 
 // alliance_store.cc
 extern const Feature kAllianceGamesStore;

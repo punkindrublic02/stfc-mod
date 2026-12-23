@@ -61,6 +61,17 @@ struct PersonalFleet : il2cpp::Object {
   { return Get<"User", PersonalProfile*>(); }
   il2cpp::List<il2cpp::Object*>* Buffs()
   { return Get<"ActiveBuffs", il2cpp::List<il2cpp::Object*>*>(); }
+  int32_t Strength()
+  { return Get<"Strength", int32_t>(); }
+};
+// Digit.Prime.Stats.StatType is a one-int value type, not an enum.
+struct PersonalStatType {
+  int32_t id;
+};
+struct PersonalPlayerFleet : il2cpp::Object {
+  using Class = FleetPlayerData::Class;
+  il2cpp::CallResult<IProgressData*> Stat(int32_t id)
+  { return TryCall<"GetStat", IProgressData*(PersonalStatType)>(PersonalStatType{id}); }
 };
 struct PersonalStat : il2cpp::Object {
   using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.Prime.Stats", "IStatData">;

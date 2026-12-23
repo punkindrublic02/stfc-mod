@@ -69,6 +69,18 @@ pub fn add(ctx: *const Ctx, libs: []const Lib) void {
     // translation units compile alongside its dependencies instead of after them.
     const module = ctx.createModule(true);
     module.addIncludePath(b.path("src/mod"));
+    if (ctx.isWindows()) {
+        module.addIncludePath(b.path("third_party/imgui"));
+        module.addIncludePath(b.path("third_party/imgui/backends"));
+        module.addCSourceFiles(.{
+            .files = &.{ "third_party/imgui/imgui.cpp", "third_party/imgui/imgui_draw.cpp",
+                "third_party/imgui/imgui_tables.cpp", "third_party/imgui/imgui_widgets.cpp",
+                "third_party/imgui/backends/imgui_impl_dx11.cpp", "third_party/imgui/backends/imgui_impl_win32.cpp" },
+            .flags = flags,
+        });
+        inline for (.{ "d3d11", "dxgi", "d3dcompiler", "wininet", "dwmapi", "gdi32", "imm32" }) |lib|
+            module.linkSystemLibrary(lib, .{});
+    }
     if (commitHash(b)) |hash| module.addCMacro("VERSION_COMMIT_HASH", b.fmt("\"{s}\"", .{hash}));
     if (ctx.options.moddbg) module.addCMacro("_MODDBG", "1");
     if (ctx.options.use_original_bg) module.addCMacro("_USE_ORIGINAL_BG", "1");

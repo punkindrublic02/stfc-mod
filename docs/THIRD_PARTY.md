@@ -42,6 +42,10 @@ The macOS launcher extracts 7z updates with Apple's `/usr/bin/tar`, which uses t
 
 ## Generated files and SDKs
 
+The Windows personal overlay vendors Dear ImGui, including its Win32 and DirectX 11 backends,
+under `third_party/imgui`. It is distributed under the MIT license in
+`third_party/imgui/LICENSE.txt`.
+
 The protobuf C++ build selects the sync message roots and their transitive field types from the complete schemas.
 It copies retained message descriptors verbatim, including field numbers and options.
 The Abseil source manifest covers protobuf-lite's linked symbols on supported platforms, including each platform's waiter implementation.

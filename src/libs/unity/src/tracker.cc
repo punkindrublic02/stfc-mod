@@ -6,6 +6,7 @@
 #include <spud/signature.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <mutex>
 #include <unordered_map>
@@ -26,6 +27,7 @@ namespace
   // so every access holds the mutex. Never destroyed: the finalizer thread can still run while static destructors
   // run at exit.
   struct Registry {
+    TrackingStats stats;
     std::mutex                                                   mutex;
     std::unordered_map<Il2CppClass*, std::vector<Il2CppObject*>> objects;
 
@@ -39,8 +41,11 @@ namespace
     // one object, so adding twice is a no-op; a second entry would outlive Remove and hand out a freed object.
     void Add(Il2CppObject* object)
     {
-      if (std::ranges::contains(objects[object->klass], object))
+      if (std::ranges::contains(objects[object->klass], object)) {
+        ++stats.duplicates;
         return;
+      }
+      ++stats.adds;
       for (auto* klass = object->klass; klass; klass = klass->parent)
         objects[klass].push_back(object);
     }
@@ -48,6 +53,8 @@ namespace
     // The object may still carry its mark bit when OnDestroy or its finalizer follows a liveness pass.
     void Remove(Il2CppObject* object)
     {
+      if (const auto* entries = Find(ClassOf(object)); entries && std::ranges::contains(*entries, object))
+        ++stats.removes;
       for (auto* klass = ClassOf(object); klass; klass = klass->parent)
         if (auto* instances = Find(klass))
           std::erase(*instances, object);
@@ -111,11 +118,19 @@ namespace
   void LivenessFinalize_Hook(auto original, void* state)
   {
     original(state);
+    const auto started = std::chrono::steady_clock::now();
 
     std::scoped_lock lock(registry.mutex);
     // Filter each class list once, including inherited entries; removing one object at a time rescans them.
     for (auto& [klass, instances] : registry.objects)
-      std::erase_if(instances, IsMarked);
+      std::erase_if(instances, [&](Il2CppObject* object) {
+        const bool removed = IsMarked(object);
+        if (removed && ClassOf(object) == klass) ++registry.stats.liveness_removed;
+        return removed;
+      });
+    ++registry.stats.liveness_passes;
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+    registry.stats.max_liveness_ms = std::max(registry.stats.max_liveness_ms, static_cast<uint64_t>(elapsed));
   }
 
   RegisterFinalizer FindRegisterFinalizer()
@@ -146,6 +161,12 @@ void Constructed(Il2CppObject* object)
   WatchFinalizer(object);
   std::scoped_lock lock(registry.mutex);
   registry.Add(object);
+}
+
+TrackingStats Stats()
+{
+  std::scoped_lock lock(registry.mutex);
+  return registry.stats;
 }
 
 void Destroyed(Il2CppObject* object)

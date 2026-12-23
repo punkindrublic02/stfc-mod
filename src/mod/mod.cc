@@ -19,6 +19,7 @@
 #include <unity/input.h>
 
 #include <chrono>
+#include <cstdio>
 #include <filesystem>
 #include <format>
 #include <iterator>
@@ -40,6 +41,16 @@ namespace
 // Opens the session log, keeping the previous five as <log>.1 (newest) to <log>.5.
 void StartLogging()
 {
+#if defined(_WIN32) && defined(_MODDBG)
+  if (AllocConsole()) {
+    FILE* stream = nullptr;
+    freopen_s(&stream, "CONOUT$", "w", stdout);
+    freopen_s(&stream, "CONOUT$", "w", stderr);
+    SetConsoleTitleW(L"STFC Personal Mod - Development Console");
+    if (const auto window = GetConsoleWindow())
+      DeleteMenu(GetSystemMenu(window, FALSE), SC_CLOSE, MF_BYCOMMAND);
+  }
+#endif
   // File::Log() is UTF-8, and Windows reads a narrow file name in the ANSI code page, so every name here goes
   // through File::FromUtf8.
   const auto  log = File::FromUtf8(File::Log());
@@ -63,6 +74,9 @@ void StartLogging()
 
   const auto level = File::Trace() ? spdlog::level::trace : File::Debug() ? spdlog::level::debug : spdlog::level::info;
   spdlog::set_level(level);
+#ifdef _MODDBG
+  if (level == spdlog::level::info) spdlog::set_level(spdlog::level::debug);
+#endif
   spdlog::flush_on(level);
   if (!rotation_error.empty())
     spdlog::warn("could not rotate the log history; appending to the existing log: {}", rotation_error);
@@ -115,6 +129,9 @@ constexpr const Feature* kFeatures[] = {
     &kPersonalCompanion,
     &kPersonalPrivateChat,
     &kPersonalShipObservation,
+#if _WIN32
+    &kPersonalOverlay,
+#endif
     &kThinQueueProtection,
     &kQueueAddressGuard,
     // alliance_store.cc

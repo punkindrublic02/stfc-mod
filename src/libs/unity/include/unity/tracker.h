@@ -13,8 +13,12 @@
 
 namespace unity
 {
+struct TrackingStats {
+  uint64_t adds = 0, removes = 0, duplicates = 0, liveness_passes = 0, liveness_removed = 0, max_liveness_ms = 0;
+};
 namespace detail
 {
+  TrackingStats Stats();
   void                       Constructed(Il2CppObject* object);
   void                       Destroyed(Il2CppObject* object);
   void                       StartTracking();

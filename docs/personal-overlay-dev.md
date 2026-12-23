@@ -1,0 +1,30 @@
+# Personal Overlay Development Build
+
+This Windows Debug build includes a console window and matching PDB symbols.
+Insert toggles the in-game Alliance Intel overlay. The loading/transition mod panel remains excluded.
+Drag the overlay title bar to move it, or drag its edges to resize it.
+
+Target, cargo, tracker, PM protection and observed stronghold information use copied native snapshots.
+Unknown or unobserved values are not estimates of server state. Alliance ship buff information
+still requires the game to expose that ship's data; the overlay cannot reveal arbitrary players' buffs.
+The Network panel records this mod's uploads, not all game traffic.
+
+Database-backed tabs require the existing website API at 127.0.0.1:8787.
+They refresh only when selected and preserve previous data after a failed request.
+The local outbound Python bridge requires `[python] bridge_enabled = true` and its existing
+receiver at port 8094. Quick-scan records are forwarded to that receiver without enabling
+the custom quick_scan stream on third-party upload targets.
+
+Enable `[patches] overlayhooks = true`. The provided settings are a blank-token example:
+merge the required settings into existing settings rather than replacing credentials.
+
+Build with the repository's pinned Zig toolchain:
+
+```powershell
+zig build install test-mod test-sync test-il2cpp test-spud -Dtarget=x86_64-windows-msvc -Doptimize=Debug -Dmoddbg=true -Dstrip=false --prefix build/personal-overlay-dev
+```
+
+Close the game before installing version.dll beside prime.exe. Keep version.pdb beside it
+for debugging. Back up the previous DLL and settings first. The DLL is not installed automatically.
+Successful compilation and tests do not verify live rendering or game-client hook compatibility.
+This build does not restore the obsolete unauthenticated inbound socket command executor.

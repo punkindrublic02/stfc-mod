@@ -3,6 +3,7 @@
 
 #include "sync/sync.h"
 #include "text.h"
+#include "personal/quick_scan.h"
 
 #include <Digit.PrimePlatform.Content.pb.h>
 #include <Digit.PrimePlatform.Models.pb.h>
@@ -732,6 +733,12 @@ namespace
     bool battle_logs = false;
   };
   constexpr Route kRoutes[] = {
+      {EntityGroup::Kind::StarbaseDetailedScan, [](const Input& input) {
+         if (auto row = ParsePersonalQuickScan(input.bytes)) {
+           const auto key = row->at("owner_id");
+           Publish(Stream::kQuickScans, {{key, std::move(*row)}}, input.generation);
+         }
+       }},
       {EntityGroup::Kind::AwayAssignmentsList, ProcessAwayAssignments},
       {EntityGroup::Kind::AwayAssignmentsInstance, ProcessAwayAssignment},
       {EntityGroup::Kind::BattleResultHeaders, ProcessBattleHeaders, true},

@@ -30,6 +30,13 @@ pub fn add(build_ctx: *const Ctx, libs: Libs) void {
     const test_spud = b.step("test-spud", "Run the x64 trampoline relocation test (native x86_64 targets only)");
     const flags = ctx.cxxFlags("c++23", &.{});
     const mod_flags = ctx.cxxFlags("c++23", &.{"-Wno-deprecated-literal-operator"});
+    {
+        const module = ctx.createModule(true);
+        module.addIncludePath(b.path("src/mod"));
+        module.addCSourceFiles(.{ .files = &.{ "tests/personal_overlay_snapshots.cc", "src/mod/personal/fleet_state.cc",
+            "src/mod/personal/target_assessment.cc", "src/mod/personal/stability_metrics.cc" }, .flags = flags });
+        addFixture(ctx, build_tests, test_mod, "personal-overlay-snapshot-tests", module);
+    }
 
     {
         const module = ctx.createModule(true);
@@ -47,6 +54,15 @@ pub fn add(build_ctx: *const Ctx, libs: Libs) void {
     }
 
     // The action queue decisions in src/mod, header-only.
+    {
+        const module = ctx.createModule(true);
+        module.addIncludePath(b.path("src/mod"));
+        deps.nlohmannJson(ctx).linkInto(module);
+        libs.proto.linkInto(module);
+        libs.proto_runtime.linkInto(module);
+        module.addCSourceFiles(.{ .files = &.{ "tests/personal_quick_scan.cc", "src/mod/personal/quick_scan.cc" }, .flags = flags });
+        addFixture(ctx, build_tests, test_mod, "personal-quick-scan-tests", module);
+    }
     {
         const module = ctx.createModule(true);
         module.addIncludePath(b.path("src/mod"));
@@ -194,7 +210,7 @@ pub fn add(build_ctx: *const Ctx, libs: Libs) void {
         inline for (.{ libs.proto, libs.proto_runtime, libs.spdlog, libs.toml, deps.nlohmannJson(ctx) }) |lib|
             lib.linkInto(module);
         module.addCSourceFiles(.{
-            .files = &.{ "tests/sync_logic.cc", "src/mod/sync/journal.cc", "src/mod/sync/records.cc", "src/mod/sync/state.cc" },
+            .files = &.{ "tests/sync_logic.cc", "src/mod/sync/journal.cc", "src/mod/sync/records.cc", "src/mod/sync/state.cc", "src/mod/personal/quick_scan.cc" },
             .flags = mod_flags,
         });
         addFixture(ctx, build_tests, test_sync, "sync-logic-tests", module);

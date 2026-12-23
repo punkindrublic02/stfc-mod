@@ -10,6 +10,8 @@
 
 namespace data_sync
 {
+static std::atomic<NetworkObserver> network_observer = nullptr;
+void SetNetworkObserver(NetworkObserver observer) { network_observer.store(observer); }
 namespace
 {
   // Set up once per target configuration; a reload that changes the target makes a new one. Owned by the target's
@@ -22,10 +24,8 @@ namespace
     http->SetAcceptEncoding(cpr::AcceptEncoding{});
     http->SetHttpVersion(cpr::HttpVersion{cpr::HttpVersionCode::VERSION_1_1});
     http->SetRedirect(cpr::Redirect{3, true, false, cpr::PostRedirectFlags::POST_ALL});
-#ifndef _MODDBG
     http->SetConnectTimeout(cpr::ConnectTimeout{3'000});
     http->SetTimeout(cpr::Timeout{10'000});
-#endif
     if (!config.proxy.empty())
       http->SetProxies({{"http", config.proxy}, {"https", config.proxy}});
     if (!config.verify_ssl)
@@ -82,6 +82,8 @@ void UploadTarget(std::weak_ptr<Delivery> target, std::string name)
       // upload on every retry and block the stream for good, so it is replaced instead.
       http->SetBody(cpr::Body{records.dump(-1, ' ', false, json::error_handler_t::replace)});
       const auto response = http->Post();
+      if (const auto observer = network_observer.load())
+        observer(config.url, static_cast<int>(response.status_code), response.elapsed * 1000);
       success             = response.status_code >= 200 && response.status_code < 300;
       if (success)
         logging::Debug("upload", label, "sent {} records in {:.0f} ms", records.size(), response.elapsed * 1'000);
