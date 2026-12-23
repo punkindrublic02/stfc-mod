@@ -42,6 +42,13 @@
 #include "diagnostics.h"
 #include "error.h"
 
+#if defined(SPUD_OS_WIN) && defined(SPUD_ARCH_X86_64) && defined(__clang__)
+#include <intrin.h>
+#define SPUD_WINDOWS_ENTRY_STACK 1
+#else
+#define SPUD_WINDOWS_ENTRY_STACK 0
+#endif
+
 namespace spud {
 
 // Linux freezes sibling threads from a cloned tracer that shares this
@@ -694,7 +701,19 @@ private:
 
   template <typename Call, bool Counted>
   SPUD_WRAPPER_ATTRS static R wrapper(Args... args) {
-    const detail::stub_registers stub = detail::read_stub_registers();
+    detail::stub_registers stub = detail::read_stub_registers();
+#if SPUD_WINDOWS_ENTRY_STACK
+    // Clang's -O0 Windows prologue loads stack arguments into r10 before our
+    // inline read. Reconstruct the stub's shard from its original entry rsp,
+    // not that volatile register. Keep the formula in sync with kCountEntry.
+    if constexpr (Counted) {
+      const auto entry_rsp = reinterpret_cast<uintptr_t>(_AddressOfReturnAddress());
+      const auto offset = (((entry_rsp >> 8) ^ entry_rsp) >> 6) &
+                          ((detail::entry_counts::kShards - 1) * sizeof(detail::entry_counts::shard));
+      auto* counts = reinterpret_cast<unsigned char*>(stub.ctx + 1);
+      stub.entry = reinterpret_cast<std::atomic<uint64_t>*>(counts + offset);
+    }
+#endif
 #if SPUD_DETOUR_TRACING
     std::printf("%s\n", stub.ctx->location.function_name());
 #endif

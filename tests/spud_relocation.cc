@@ -93,11 +93,24 @@ int main()
   }
   // Out of scope, the hook is removed and the original runs again.
   passed = passed && function(nullptr) == 4;
+  // The Windows Debug prologue used r10 to load stack arguments before the wrapper captured its counter.
+  using WideFunction = int (*)(void*, const char*, int, void*, void*, void*, bool, void*);
+  auto wide = reinterpret_cast<WideFunction>(code);
+  {
+    auto hook = spud::detour<int(WideFunction, void*, const char*, int, void*, void*, void*, bool, void*)>::create(
+        wide, +[](WideFunction original, void* a, const char* b, int c, void* d, void* e, void* f, bool g, void* h) {
+          return original(a, b, c, d, e, f, g, h) + 200;
+        });
+    passed = passed && hook.try_install() == spud::detour_error::kOk;
+    passed = passed && wide(nullptr, "test", 0, nullptr, nullptr, nullptr, false, nullptr) == 205;
+    passed = passed && wide(nullptr, "test", 1, nullptr, nullptr, nullptr, true, nullptr) == 206;
+  }
+  passed = passed && function(nullptr) == 7;
 #if _WIN32
   VirtualFree(code, 0, MEM_RELEASE);
 #else
   munmap(code, size * 2);
 #endif
-  std::puts(passed ? "SPUD multi-relocation call/branch regression passed" : "SPUD relocation regression FAILED");
+  std::puts(passed ? "SPUD relocation and eight-argument hook counter regression passed" : "SPUD regression FAILED");
   return passed ? 0 : 1;
 }

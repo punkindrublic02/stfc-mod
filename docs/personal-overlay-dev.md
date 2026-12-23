@@ -1,5 +1,12 @@
 # Personal Overlay Development Build
 
+R5.1 fixes a Windows x64 Debug hook crash reproduced from the R5 crash dump.
+Clang can overwrite r10 while loading a hook's fifth and later arguments, before
+the hook wrapper reads the entry counter. The wrapper now reconstructs the same
+counter shard using the original entry stack address. Debug mode and stack protection
+remain enabled. The native hook test covers an eight-argument call with null stack arguments.
+Install the matching DLL and PDB together; an older PDB will not match this build.
+
 This Windows Debug build includes a console window and matching PDB symbols.
 Insert toggles the in-game Alliance Intel overlay. The loading/transition mod panel remains excluded.
 Drag the overlay title bar to move it, or drag its edges to resize it.
