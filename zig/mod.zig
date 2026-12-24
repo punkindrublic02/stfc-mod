@@ -73,9 +73,7 @@ pub fn add(ctx: *const Ctx, libs: []const Lib) void {
         module.addIncludePath(b.path("third_party/imgui"));
         module.addIncludePath(b.path("third_party/imgui/backends"));
         module.addCSourceFiles(.{
-            .files = &.{ "third_party/imgui/imgui.cpp", "third_party/imgui/imgui_draw.cpp",
-                "third_party/imgui/imgui_tables.cpp", "third_party/imgui/imgui_widgets.cpp",
-                "third_party/imgui/backends/imgui_impl_dx11.cpp", "third_party/imgui/backends/imgui_impl_win32.cpp" },
+            .files = &.{ "third_party/imgui/imgui.cpp", "third_party/imgui/imgui_draw.cpp", "third_party/imgui/imgui_tables.cpp", "third_party/imgui/imgui_widgets.cpp", "third_party/imgui/backends/imgui_impl_dx11.cpp", "third_party/imgui/backends/imgui_impl_win32.cpp" },
             .flags = flags,
         });
         inline for (.{ "d3d11", "dxgi", "d3dcompiler", "wininet", "dwmapi", "gdi32", "imm32" }) |lib|
@@ -167,6 +165,7 @@ fn identityDefines(ctx: *const Ctx) []const []const u8 {
     const b = ctx.b;
     const mode = if (ctx.isDebug()) "debug" else if (ctx.options.strip) "release" else "releasedbg";
     var flags: std.ArrayList([]const u8) = .empty;
+    if (ctx.isDebug()) flags.appendSlice(b.allocator, &.{ "/D", "DEBUG=1" }) catch @panic("OOM");
     flags.appendSlice(b.allocator, &.{ "/D", b.fmt("STFC_BUILD_MODE=\"{s}\"", .{mode}) }) catch @panic("OOM");
     inline for (.{
         .{ "stfc_source_state_id", "STFC_SOURCE_STATE_ID", ctx.options.stfc_source_state_id },

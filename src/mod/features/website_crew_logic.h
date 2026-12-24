@@ -11,6 +11,10 @@
 
 namespace website_crew
 {
+// The website labels the first preset Slot 1; the native Save API uses zero-based order.
+inline constexpr bool IsPresetOneSave(int32_t native_order)
+{ return native_order == 0; }
+
 struct Request {
   std::string          id, player, name;
   int64_t              expires = 0;

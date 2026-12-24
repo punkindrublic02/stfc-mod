@@ -75,9 +75,13 @@ void StartLogging()
   const auto level = File::Trace() ? spdlog::level::trace : File::Debug() ? spdlog::level::debug : spdlog::level::info;
   spdlog::set_level(level);
 #ifdef _MODDBG
-  if (level == spdlog::level::info) spdlog::set_level(spdlog::level::debug);
+  if (level == spdlog::level::info)
+    spdlog::set_level(spdlog::level::debug);
 #endif
   spdlog::flush_on(level);
+#ifdef _MODDBG
+  spdlog::info("[DevConsole] Development logging enabled; live output and file log: {}", File::Log());
+#endif
   if (!rotation_error.empty())
     spdlog::warn("could not rotate the log history; appending to the existing log: {}", rotation_error);
   il2cpp::SetErrorHandler([](std::string_view message) { spdlog::error("{}", message); });

@@ -1,5 +1,6 @@
 // The version resource of version.dll. Values come from src/mod/version.h and the build identity defines that
 // zig/mod.zig passes to the resource compiler.
+#include <winver.h>
 #include <version.h>
 
 // The stfc-identity-v1 marker. CI and downstream tools parse its fields and their order.

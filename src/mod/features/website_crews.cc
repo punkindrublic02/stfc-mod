@@ -225,16 +225,23 @@ void OfficerManager_SaveOfficerPreset_WebsiteHook(auto original, OfficerManager*
                                                   int32_t order, int64_t slot, il2cpp::List<int64_t>* officers,
                                                   il2cpp::Object* callbacks)
 {
-  spdlog::debug("[WebsiteCrews] Native officer preset Save: order={}, slot={}", order, slot);
+  spdlog::info("[WebsiteCrews] Native officer preset Save: order={}, slot={}", order, slot);
   std::optional<website_crew::Request> request;
+  const char*                          unchanged          = "Website crew transfer is disabled";
   uint64_t                             request_generation = 0;
   auto&                                state              = WebsiteState();
-  if (order == 1 && Config::Get().control.website_crews) {
+  if (Config::Get().control.website_crews && !website_crew::IsPresetOneSave(order))
+    unchanged = "This is not Preset 1 (native order 0); pending crew was not consumed";
+  if (website_crew::IsPresetOneSave(order) && Config::Get().control.website_crews) {
     const auto player = WebsitePlayer();
     const auto sync   = Config::Sync::Get();
     const auto target = sync->targets.find(Config::Get().control.website_sync_target);
     const auto base   = target != sync->targets.end() ? WebsiteBase(target->second.url) : std::optional<std::string>{};
     std::lock_guard lock(state.mutex);
+    unchanged = !state.pending ? "No pending website crew; send a new transfer before saving Preset 1"
+                : state.pending->expires <= WebsiteNow()
+                    ? "Pending website crew expired; send a new transfer"
+                    : "Configured session or player no longer matches the pending crew";
     if (base && state.connection && state.connection->base == *base && state.connection->player == player
         && target->second.verify_ssl && state.connection->token == target->second.token
         && state.connection->proxy == target->second.proxy && state.pending && state.pending->player == player
@@ -245,7 +252,7 @@ void OfficerManager_SaveOfficerPreset_WebsiteHook(auto original, OfficerManager*
     }
   }
   if (!request) {
-    spdlog::debug("[WebsiteCrews] No matching pending import; native preset Save unchanged");
+    spdlog::info("[WebsiteCrews] Native preset Save unchanged: {}", unchanged);
     original(_this, name, order, slot, officers, callbacks);
     return;
   }
@@ -259,9 +266,11 @@ void OfficerManager_SaveOfficerPreset_WebsiteHook(auto original, OfficerManager*
     for (int32_t i = 0; valid && i < replacement->Count(); ++i)
       valid = (*replacement)[i] == request->officers[static_cast<size_t>(i)];
   }
-  if (valid)
+  if (valid) {
+    spdlog::info("[WebsiteCrews] Replacing Preset 1 save data: 3 bridge officers and {} below-deck officers",
+                 request->officers.size() - 3);
     original(_this, il2cpp::NewString(request->name), order, slot, replacement, callbacks);
-  else
+  } else
     original(_this, name, order, slot, officers, callbacks);
   if (valid)
     spdlog::info("[WebsiteCrews] Submitted imported officers through native preset Save; awaiting game confirmation");
@@ -295,6 +304,7 @@ bool InstallWebsiteCrews()
       OfficerManager_SaveOfficerPreset_WebsiteHook);
   if (!hooks.Commit())
     return false;
+  spdlog::info("[WebsiteCrews] Website Preset 1 maps to native order 0; imported crew requires Save then Apply");
   std::thread(WebsiteWorker).detach();
   return true;
 }

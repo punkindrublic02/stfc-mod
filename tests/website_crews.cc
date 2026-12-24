@@ -4,6 +4,10 @@
 
 int main()
 {
+  static_assert(website_crew::IsPresetOneSave(0));
+  static_assert(!website_crew::IsPresetOneSave(1));
+  static_assert(!website_crew::IsPresetOneSave(-1));
+  static_assert(!website_crew::IsPresetOneSave(31));
   using nlohmann::json;
   json       request{{"version", 1},
                      {"slot_order", 1},
@@ -57,5 +61,5 @@ int main()
   bad["crew"]["below_deck"] = {"4", "5", "6", "7", "8", "9", "10", "11"};
   assert(!website_crew::Parse(bad, "player-a", 1000));
   assert(!website_crew::Parse(json{}, "player-a", 1000));
-  std::cout << "Website crew validation tests passed (14 checks)\n";
+  std::cout << "Website crew validation and native zero-based preset selection tests passed\n";
 }
