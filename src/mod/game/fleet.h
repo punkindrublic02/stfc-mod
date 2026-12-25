@@ -534,7 +534,14 @@ struct FleetBarViewController : il2cpp::Object {
   FleetLocalViewController* fleetPanelController()
   { return Field<"_fleetPanelController", FleetLocalViewController*>(); }
   FleetBarContext* CanvasContext()
-  { return Get<"CanvasContext", FleetBarContext*>(); }
+  {
+    // The generic getter dereferences its canvas during lazy initialization. A pooled bar can be unbound.
+    if (auto* context = Field<"m_context", FleetBarContext*>())
+      return context;
+    auto* canvas  = Field<"m_canvasController", CanvasController*>();
+    auto* context = unity::Alive(canvas) ? canvas->Context() : nullptr;
+    return context ? context->As<FleetBarContext>() : nullptr;
+  }
 
   // The int overload; the other takes the list element Component.
   void RequestSelect(int32_t index, bool simulated = false)

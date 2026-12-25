@@ -4,6 +4,25 @@
 int main()
 {
   using namespace fleet_opc;
+  const Cargo opc{true, true, 101, 100};
+  assert(CanRecallCargo(opc, true, true, true, 1, 1));
+  assert(!CanRecallCargo(opc, false, true, true, 1, 1));
+  assert(!CanRecallCargo(opc, true, false, true, 1, 1));
+  assert(!CanRecallCargo(opc, true, true, false, 1, 1));
+  assert(!CanRecallCargo(opc, true, true, true, 1, 2));
+  assert(!CanRecallCargo(opc, true, true, true, 0, 0));
+  assert(!CanRecallCargo({}, true, true, true, 1, 1));
+  assert(!CanRecallCargo({true, false, 100, 100}, true, true, true, 1, 1));
+  const auto recall = PlaceRecallButton(0, 0, 1920, 1080, 1000, -20, 90);
+  assert(recall && recall->height == 40 && recall->y == 22 && recall->width == 86);
+  assert(recall->y - recall->height * 0.5f >= 2);
+  const auto narrow_recall = PlaceRecallButton(0, 0, 640, 480, 639, 0, 68);
+  assert(narrow_recall && narrow_recall->width == 64 && narrow_recall->x + narrow_recall->width * 0.5f <= 638);
+  const auto negative_origin = PlaceRecallButton(-100, -100, 100, 100, 0, -150, 90);
+  assert(negative_origin && negative_origin->y == -78);
+  assert(!PlaceRecallButton(0, 0, 100, 20, 50, 0, 90));
+  assert(!PlaceRecallButton(0, 0, 0, 0, 0, 0, 90));
+  assert(!PlaceRecallButton(0, 0, 100, 100, 0, 0, std::numeric_limits<float>::quiet_NaN()));
   SampleCache cache;
   int         reads  = 0;
   auto        reader = [&] {

@@ -7,6 +7,18 @@
 A community mod for the desktop version of **Star Trek Fleet Command** on Windows and macOS.
 It adds adjustable UI scaling, camera controls, keyboard shortcuts, cargo previews, and data sync.
 
+## Personal Fork (Windows x64)
+
+This branch keeps the upstream v2.0.0 features plus the personal hostile queue,
+website sync and crew transfer, optional overlay, separate Galaxy/Veil views,
+deployed-ship Systems list, and manual OPC Recall buttons. Mod loading and
+transition screens remain disabled.
+
+[Download Personal Mod R7](https://github.com/punkindrublic02/stfc-mod/releases/tag/personal-r7-v2.0.0)
+and read the [release/install notes](docs/personal-r7-release.md) or
+[personal feature guide](docs/personal-build.md). Python is not required for the
+DLL. Keep existing personal TOML settings and tokens when updating.
+
 ## Start here
 
 | You want to | Read |
@@ -18,7 +30,7 @@ It adds adjustable UI scaling, camera controls, keyboard shortcuts, cargo previe
 | Build or contribute code | [Contributing](CONTRIBUTING.md) |
 | Example configuration files | [Example settings](docs/EXAMPLE_SETTINGS.md) |
 
-Download the [latest release](https://github.com/STFC-Mod/mod/releases/latest/).
+Official upstream builds: [latest release](https://github.com/STFC-Mod/mod/releases/latest/).
 
 For test builds, use the [release list](https://github.com/STFC-Mod/mod/releases/).
 

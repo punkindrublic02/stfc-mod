@@ -7,6 +7,7 @@
 #include "features/game_language.h"
 #include "features/orbit_layout.h"
 #include "features/settings_about.h"
+#include "features/system_picker.h"
 #include "mod.h"
 #include "settings/native_boolean_callback.h"
 #include "shortcuts.h"
@@ -14,6 +15,7 @@
 #include "game/app.h"
 #include "game/hud.h"
 #include "game/settings.h"
+#include "game/starbase.h"
 #include "game/ui.h"
 
 #include <il2cpp/il2cpp.h>
@@ -28,6 +30,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <chrono>
 #include <optional>
 #include <span>
 #include <string>
@@ -71,6 +74,7 @@ struct OrbitItem {
   const char* game_button = nullptr;
   // The view it opens, which cannot be opened again from itself.
   std::optional<SectionID> view = std::nullopt;
+  bool                     veil = false;
 };
 
 // The game names its corner buttons by the section they open. The other texts are the titles of the screens.
@@ -88,16 +92,13 @@ constexpr OrbitItem kOrbitShortcuts[] = {
 };
 
 constexpr OrbitItem kOrbitViews[] = {
-    {{"section_-934817094", "thumb_buttons", "SYSTEM"},
-     OrbitIcon::System,
-     Action::kShowSystem,
-     nullptr,
-     SectionID::Navigation_System},
+    {{nullptr, nullptr, "SYSTEMS"}, OrbitIcon::System, Action::kShowSystem},
     {{"section_-1300757605", "thumb_buttons", "GALAXY"},
      OrbitIcon::Galaxy,
      Action::kShowGalaxy,
      nullptr,
      SectionID::Navigation_Galaxy},
+    {{nullptr, nullptr, "VEIL"}, OrbitIcon::Galaxy, Action::kShowGalaxy, nullptr, SectionID::Navigation_Galaxy, true},
     {{"section_385452890", "thumb_buttons", "EXTERIOR"},
      OrbitIcon::Exterior,
      Action::kShowStationExterior,
@@ -137,8 +138,14 @@ constexpr float kOrbitFaceRise  = 0.032f;
 constexpr int   kOrbitSortOrder = 30000;
 
 // Presses on the parts that are not items.
-constexpr int kOrbitRootPress    = -1;
-constexpr int kOrbitOutsidePress = -2;
+constexpr int   kOrbitRootPress       = -1;
+constexpr int   kOrbitOutsidePress    = -2;
+constexpr int   kOrbitSystemsBack     = -3;
+constexpr int   kOrbitSystemsPrevious = -4;
+constexpr int   kOrbitSystemsNext     = -5;
+constexpr int   kOrbitSystemRow       = 1000;
+constexpr float kOrbitSystemsWidth    = 340.0f;
+constexpr float kOrbitSystemsHeight   = 350.0f;
 
 struct OrbitButton {
   il2cpp::GcHandle rect, frame, button, icon, label;
@@ -149,6 +156,21 @@ struct OrbitBadge {
   il2cpp::GcHandle rect, home;
   unity::Vector2   anchor, position;
   size_t           item;
+};
+
+struct OrbitSystemRow {
+  il2cpp::GcHandle rect, button, label;
+};
+
+struct OrbitSystems {
+  il2cpp::GcHandle                                     root, previous, next, page_label;
+  std::vector<il2cpp::GcHandle>                        retained;
+  std::array<OrbitSystemRow, system_picker::kPageSize> rows;
+  std::vector<system_picker::Entry>                    entries;
+  size_t                                               page       = 0;
+  uint64_t                                             generation = 0;
+  std::chrono::steady_clock::time_point                refresh_at{};
+  bool                                                 open = false;
 };
 
 struct OrbitMenu {
@@ -176,6 +198,8 @@ struct OrbitMenu {
   float                                  progress = 0.0f;
   SectionID                              opened_in{};
   std::optional<InstantWarpConfirmation> warp_shown;
+  OrbitSystems                           systems;
+  std::string                            systems_build_failure;
 };
 
 // Never destroyed: freeing a GC handle in a static destructor can run after the runtime has shut down.
@@ -183,8 +207,9 @@ auto&                              orbit_menus   = *new std::vector<OrbitMenu>;
 int32_t                            orbit_last_id = 0;
 mod_settings::NativeCallback<void> orbit_click;
 struct OrbitPress {
-  int32_t menu;
-  int     part;
+  int32_t  menu;
+  int      part;
+  uint64_t system_generation = 0;
 };
 std::optional<OrbitPress> orbit_press;
 
@@ -196,8 +221,13 @@ void OrbitClicked(Il2CppObject* receiver, const MethodInfo*)
   const auto* end   = id.data() + id.size();
   OrbitPress  press = {};
   const auto  menu  = std::from_chars(id.data(), end, press.menu);
-  if (menu.ec == std::errc{} && menu.ptr != end && std::from_chars(menu.ptr + 1, end, press.part).ec == std::errc{})
+  if (menu.ec == std::errc{} && menu.ptr != end && std::from_chars(menu.ptr + 1, end, press.part).ec == std::errc{}) {
+    if (press.part >= kOrbitSystemRow)
+      for (const auto& open_menu : orbit_menus)
+        if (open_menu.id == press.menu)
+          press.system_generation = open_menu.systems.generation;
     orbit_press = press;
+  }
 }
 
 // --- Words ---
@@ -344,6 +374,203 @@ unity::Transform* OrbitGameButton(const OrbitMenu& menu, const char* name)
   auto* corner    = menu.corner.Get<ThumbMenuViewController>();
   auto* transform = name && unity::Alive(corner) ? corner->transform() : nullptr;
   return transform ? transform->FindNamed(name) : nullptr;
+}
+
+std::optional<system_picker::Address> OrbitSystemAddress(NodeAddress* address)
+{
+  if (!address)
+    return std::nullopt;
+  auto       root     = il2cpp::GcHandle::Strong(address);
+  const auto instance = address->TryCall<"get_Instance", int32_t>();
+  const auto galaxy   = address->TryCall<"get_Galaxy", int64_t>();
+  const auto system   = address->TryCall<"get_System", int64_t>();
+  if (!instance || !galaxy || !system)
+    return std::nullopt;
+  const system_picker::Address result{instance.value, galaxy.value, system.value};
+  return system_picker::Valid(result) ? std::optional(result) : std::nullopt;
+}
+
+std::vector<system_picker::Entry> OrbitReadSystems()
+{
+  std::vector<system_picker::Entry> result;
+  auto                              station = il2cpp::GcHandle::Strong(StarbaseManager::Instance());
+  auto       home = il2cpp::GcHandle::Strong(station ? station.Get<StarbaseManager>()->GetHomeStarbaseData() : nullptr);
+  const auto home_address = OrbitSystemAddress(home ? home.Get<StarbaseData>()->Address() : nullptr);
+  if (home_address)
+    system_picker::Add(result, *home_address, true);
+  else
+    result.push_back({{}, {}, true, {}});
+
+  auto* bar     = unity::Newest<FleetBarViewController>();
+  auto  context = il2cpp::GcHandle::Strong(bar ? bar->CanvasContext() : nullptr);
+  auto  fleets  = il2cpp::GcHandle::Strong(context ? context.Get<FleetBarContext>()->FleetData() : nullptr);
+  for (auto* fleet : il2cpp::Items(fleets.Get<il2cpp::Array<FleetPlayerData*>>())) {
+    if (!fleet || !fleet->HasShip() || !fleet->IsDeployed() || fleet->IsHome())
+      continue;
+    if (const auto address = OrbitSystemAddress(fleet->Address()))
+      system_picker::Add(result, *address, false, fleet->Index());
+  }
+  auto world = il2cpp::GcHandle::Strong(GameWorldManager::Existing());
+  for (auto& entry : result) {
+    if (!system_picker::Valid(entry.address))
+      continue;
+    auto node =
+        il2cpp::GcHandle::Strong(world ? world.Get<GameWorldManager>()->GetTreeNode(entry.address.system) : nullptr);
+    auto attributes = il2cpp::GcHandle::Strong(node ? node.Get<TreeNode>()->ParsedAttributes() : nullptr);
+    entry.name      = attributes ? attributes.Get<TreeNodeAttributes>()->Name() : std::string{};
+    if (entry.name.empty())
+      entry.name = fmt::format("{} {}", Translate("SYSTEM"), entry.address.system);
+  }
+  std::ranges::sort(result.begin() + 1, result.end(), {}, &system_picker::Entry::name);
+  return result;
+}
+
+bool BuildOrbitSystems(OrbitMenu& menu)
+{
+  const auto report = [&](std::string_view stage) {
+    if (menu.systems_build_failure != stage) {
+      menu.systems_build_failure = stage;
+      spdlog::warn("[OrbitMenus] Could not build the systems list: {}", stage);
+    }
+    return false;
+  };
+  auto* host   = menu.panel.Get<unity::RectTransform>();
+  auto* source = menu.root.label.Get<unity::TMP_Text>();
+  if (!host || !source)
+    return report("menu panel or source font is unavailable");
+  OrbitBuilder build{menu.id, host->gameObject()->layer(), source};
+  auto*        root = build.Part("SystemsList", host, 0.0f);
+  if (!root)
+    return report("list container creation failed");
+  OrbitSystems picker;
+  picker.root = il2cpp::GcHandle::Strong(root);
+  root->SetSizeDelta({kOrbitSystemsWidth, kOrbitSystemsHeight});
+  const auto fail = [&](std::string_view stage) {
+    root->gameObject()->SetActive(false);
+    unity::Destroy(root->gameObject());
+    return report(stage);
+  };
+  if (!build.Picture(root, nullptr, {0.035f, 0.075f, 0.10f, 0.98f}, true))
+    return fail("list background creation failed");
+  auto* title_rect = build.Part("Title", root, 0.0f, {0.0f, 153.0f});
+  if (!title_rect)
+    return fail("title container creation failed");
+  title_rect->SetSizeDelta({230.0f, 32.0f});
+  auto* title = build.Label(title_rect, Translate("SYSTEMS"), 20.0f);
+  if (!title)
+    return fail("title text creation failed");
+  picker.retained.push_back(il2cpp::GcHandle::Strong(title));
+  const auto small_button = [&](std::string_view name, unity::Vector2 position, int part,
+                                std::string_view label) -> unity::Button* {
+    auto* rect   = build.Part(name, root, 34.0f, position);
+    auto* face   = build.Picture(rect, nullptr, {0.11f, 0.21f, 0.28f, 1.0f}, true);
+    auto* button = build.Clickable(rect, face, part);
+    // Image and TMP_Text are both Graphics; Unity allows only one Graphic on an object.
+    auto* text_rect = button ? build.Part("Label", rect, 30.0f) : nullptr;
+    auto* text      = text_rect ? build.Label(text_rect, label, 22.0f) : nullptr;
+    if (!text)
+      return nullptr;
+    text->SetAlignment(unity::TMP_Text::Alignment::Center);
+    picker.retained.push_back(il2cpp::GcHandle::Strong(button));
+    picker.retained.push_back(il2cpp::GcHandle::Strong(text));
+    return button;
+  };
+  if (!small_button("BackToViews", {-146.0f, 152.0f}, kOrbitSystemsBack, "<"))
+    return fail("Back button or its text creation failed");
+  for (size_t i = 0; i < picker.rows.size(); ++i) {
+    auto* rect = build.Part(fmt::format("SystemRow{}", i), root, 0.0f, {0.0f, 105.0f - 52.0f * static_cast<float>(i)});
+    if (!rect)
+      return fail(fmt::format("system row {} container creation failed", i));
+    rect->SetSizeDelta({324.0f, 48.0f});
+    auto* face       = build.Picture(rect, nullptr, {0.09f, 0.17f, 0.22f, 1.0f}, true);
+    auto* button     = build.Clickable(rect, face, kOrbitSystemRow + static_cast<int>(i));
+    auto* label_rect = build.Part("Text", rect, 0.0f);
+    if (!button || !label_rect)
+      return fail(fmt::format("system row {} button creation failed", i));
+    label_rect->SetSizeDelta({308.0f, 44.0f});
+    auto* label = build.Label(label_rect, {}, 18.0f);
+    if (!label)
+      return fail(fmt::format("system row {} text creation failed", i));
+    label->SetRichText(false);
+    picker.rows[i] = {il2cpp::GcHandle::Strong(rect), il2cpp::GcHandle::Strong(button),
+                      il2cpp::GcHandle::Strong(label)};
+  }
+  picker.previous =
+      il2cpp::GcHandle::Strong(small_button("PreviousPage", {-60.0f, -148.0f}, kOrbitSystemsPrevious, "<"));
+  picker.next     = il2cpp::GcHandle::Strong(small_button("NextPage", {60.0f, -148.0f}, kOrbitSystemsNext, ">"));
+  auto* page_rect = build.Part("Page", root, 0.0f, {0.0f, -148.0f});
+  if (!picker.previous || !picker.next || !page_rect)
+    return fail("page controls creation failed");
+  page_rect->SetSizeDelta({72.0f, 32.0f});
+  auto* page_label = build.Label(page_rect, {}, 16.0f);
+  if (!page_label)
+    return fail("page counter text creation failed");
+  page_label->SetAlignment(unity::TMP_Text::Alignment::Center);
+  picker.page_label = il2cpp::GcHandle::Strong(page_label);
+  root->gameObject()->SetActive(false);
+  menu.systems = std::move(picker);
+  menu.systems_build_failure.clear();
+  return true;
+}
+
+void RenderOrbitSystems(OrbitMenu& menu)
+{
+  auto& picker = menu.systems;
+  picker.page  = system_picker::ClampPage(picker.page, picker.entries.size());
+  ++picker.generation;
+  for (size_t i = 0; i < picker.rows.size(); ++i) {
+    const auto  index = picker.page * system_picker::kPageSize + i;
+    const auto& row   = picker.rows[i];
+    row.rect.Get<unity::RectTransform>()->gameObject()->SetActive(index < picker.entries.size());
+    if (index >= picker.entries.size())
+      continue;
+    const auto& entry = picker.entries[index];
+    std::string label = entry.home ? std::string(Translate("HOME")) : std::string{};
+    if (!entry.name.empty())
+      label += (label.empty() ? "" : " - ") + entry.name;
+    if (!entry.docks.empty()) {
+      label += "\n";
+      for (size_t dock = 0; dock < entry.docks.size(); ++dock) {
+        if (dock)
+          label += ", ";
+        const auto slot = entry.docks[dock];
+        label += slot < 26 ? std::string(1, static_cast<char>('A' + slot)) : std::to_string(slot + 1);
+      }
+    }
+    row.label.Get<unity::TMP_Text>()->SetText(label);
+    row.button.Get<unity::Button>()->SetInteractable(system_picker::Valid(entry.address));
+  }
+  const auto pages = system_picker::Pages(picker.entries.size());
+  picker.previous.Get<unity::Button>()->SetInteractable(picker.page > 0);
+  picker.next.Get<unity::Button>()->SetInteractable(picker.page + 1 < pages);
+  picker.page_label.Get<unity::TMP_Text>()->SetText(fmt::format("{} / {}", picker.page + 1, pages));
+}
+
+bool OpenOrbitSystems(OrbitMenu& menu)
+{
+  if (!unity::Alive(menu.systems.root.Get()) && !BuildOrbitSystems(menu)) {
+    return false;
+  }
+  menu.systems.entries    = OrbitReadSystems();
+  menu.systems.page       = 0;
+  menu.systems.open       = true;
+  menu.systems.refresh_at = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+  RenderOrbitSystems(menu);
+  for (auto& button : menu.buttons)
+    button.rect.Get<unity::RectTransform>()->gameObject()->SetActive(false);
+  menu.disc.Get<unity::RectTransform>()->gameObject()->SetActive(false);
+  menu.systems.root.Get<unity::RectTransform>()->gameObject()->SetActive(true);
+  return true;
+}
+
+void CloseOrbitSystems(OrbitMenu& menu)
+{
+  menu.systems.open = false;
+  if (unity::Alive(menu.systems.root.Get()))
+    menu.systems.root.Get<unity::RectTransform>()->gameObject()->SetActive(false);
+  for (auto& button : menu.buttons)
+    button.rect.Get<unity::RectTransform>()->gameObject()->SetActive(true);
+  menu.disc.Get<unity::RectTransform>()->gameObject()->SetActive(true);
 }
 
 // Builds everything under `host`. False when part of it could not be made.
@@ -497,6 +724,7 @@ void RemoveOrbitMenu(OrbitMenu& menu)
   menu.open = false;
   menu.warp_shown.reset();
   menu.buttons.clear();
+  menu.systems = OrbitSystems{};
   menu.badges.clear();
   menu.hidden.clear();
 }
@@ -558,6 +786,13 @@ void FitOrbitArea(OrbitMenu& menu)
   area->SetSizeDelta({high.x - low.x, high.y - low.y});
   area->SetAnchoredPosition(middle);
   menu.disc.Get<unity::RectTransform>()->SetAnchoredPosition({-middle.x, -middle.y});
+  if (menu.systems.open) {
+    auto* picker = menu.systems.root.Get<unity::RectTransform>();
+    if (const auto fit = system_picker::Fit(low.x, low.y, high.x, high.y, kOrbitSystemsWidth, kOrbitSystemsHeight)) {
+      picker->SetLocalScale({fit->scale, fit->scale, 1.0f});
+      picker->SetAnchoredPosition({fit->x, fit->y});
+    }
+  }
 }
 
 // The mouse went down outside the game's part of the screen, such as on docked chat, which gets the press itself.
@@ -592,6 +827,7 @@ void RaiseOrbitMenu(OrbitMenu& menu, bool raise)
 
 void SetOrbitMenuOpen(OrbitMenu& menu, bool open)
 {
+  CloseOrbitSystems(menu);
   menu.open     = open;
   menu.progress = 0.0f;
   auto* panel   = menu.panel.Get<unity::RectTransform>()->gameObject();
@@ -609,10 +845,12 @@ void SetOrbitMenuOpen(OrbitMenu& menu, bool open)
       if (item.action != Action::kToggleAutoConfirmInstantWarp)
         button.label.Get<unity::TMP_Text>()->SetText(OrbitWords(item.label));
       if (item.view) {
-        const bool here = *item.view == menu.opened_in;
-        button.button.Get<unity::Button>()->SetInteractable(!here);
-        button.icon.Get<unity::Image>()->SetColor(here ? kOrbitFaded : kOrbitWhite);
-        button.label.Get<unity::TMP_Text>()->SetColor(here ? kOrbitFaded : kOrbitWhite);
+        const bool galaxy   = *item.view == SectionID::Navigation_Galaxy;
+        const bool here     = galaxy ? GalaxyViewActive(item.veil) : *item.view == menu.opened_in;
+        const bool disabled = here || (galaxy && !GalaxyViewAvailable(item.veil));
+        button.button.Get<unity::Button>()->SetInteractable(!disabled);
+        button.icon.Get<unity::Image>()->SetColor(disabled ? kOrbitFaded : kOrbitWhite);
+        button.label.Get<unity::TMP_Text>()->SetColor(disabled ? kOrbitFaded : kOrbitWhite);
       }
       auto* game = OrbitGameButton(menu, item.game_button);
       auto* icon = game ? game->Find("Icon") : nullptr;
@@ -630,6 +868,10 @@ void SetOrbitMenuOpen(OrbitMenu& menu, bool open)
 
 void RunOrbitItem(OrbitMenu& menu, const OrbitItem& item)
 {
+  if (menu.right && item.action == Action::kShowSystem) {
+    OpenOrbitSystems(menu);
+    return;
+  }
   if (item.action == Action::kToggleAutoConfirmInstantWarp) {
     // Stays open, to show the new state or step again.
     CycleInstantWarpConfirmation();
@@ -638,14 +880,44 @@ void RunOrbitItem(OrbitMenu& menu, const OrbitItem& item)
   auto* game   = OrbitGameButton(menu, item.game_button);
   auto* button = game ? game->gameObject()->GetComponent<unity::Button>() : nullptr;
   SetOrbitMenuOpen(menu, false);
-  if (unity::ActiveAndEnabled(button) && button->IsInteractable())
+  if (item.view == SectionID::Navigation_Galaxy)
+    OpenGalaxyView(item.veil);
+  else if (unity::ActiveAndEnabled(button) && button->IsInteractable())
     button->Press();
   else
     OpenScreen(item.action);
 }
 
-void UpdateOrbitMenu(OrbitMenu& menu, std::optional<int> pressed)
+void RunOrbitSystemSelection(OrbitMenu& menu, const OrbitPress& press)
 {
+  auto&      picker = menu.systems;
+  const auto row    = static_cast<size_t>(press.part - kOrbitSystemRow);
+  if (!system_picker::CurrentSelection(picker.generation, press.system_generation, row, picker.page,
+                                       picker.entries.size()))
+    return;
+  const auto destination = picker.entries[picker.page * system_picker::kPageSize + row].address;
+  if (!system_picker::Valid(destination))
+    return;
+  auto current = OrbitReadSystems();
+  if (std::ranges::find(current, destination, &system_picker::Entry::address) == current.end()) {
+    picker.entries = std::move(current);
+    RenderOrbitSystems(menu);
+    return;
+  }
+  auto address = il2cpp::GcHandle::Strong(
+      il2cpp::New<NodeAddress>(destination.instance, destination.galaxy, destination.system, int64_t{-1}));
+  auto data = il2cpp::GcHandle::Strong(il2cpp::New<GotoNodeSceneData>());
+  if (!address || !data || !data.Get<GotoNodeSceneData>()->SetAddress(address.Get<NodeAddress>()))
+    return;
+  SetOrbitMenuOpen(menu, false);
+  spdlog::debug("[OrbitMenus] Viewing system {} in galaxy {}, instance {}", destination.system, destination.galaxy,
+                destination.instance);
+  NavigationSectionManager::ChangeNode(data.Get<GotoNodeSceneData>());
+}
+
+void UpdateOrbitMenu(OrbitMenu& menu, std::optional<OrbitPress> press)
+{
+  const auto pressed = press ? std::optional(press->part) : std::nullopt;
   if (menu.open) {
     auto* sections = Hub::Sections();
     if (!CanvasController::OnScreen(menu.corner.Get<ThumbMenuViewController>()) || !sections
@@ -657,13 +929,33 @@ void UpdateOrbitMenu(OrbitMenu& menu, std::optional<int> pressed)
   if (pressed == kOrbitRootPress)
     SetOrbitMenuOpen(menu, !menu.open);
   else if (pressed && menu.open) {
-    if (*pressed >= 0 && static_cast<size_t>(*pressed) < menu.items.size())
+    if (menu.systems.open && *pressed >= kOrbitSystemRow)
+      RunOrbitSystemSelection(menu, *press);
+    else if (menu.systems.open && *pressed == kOrbitSystemsBack)
+      CloseOrbitSystems(menu);
+    else if (menu.systems.open && *pressed == kOrbitSystemsPrevious) {
+      if (menu.systems.page > 0)
+        --menu.systems.page;
+      RenderOrbitSystems(menu);
+    } else if (menu.systems.open && *pressed == kOrbitSystemsNext) {
+      if (menu.systems.page + 1 < system_picker::Pages(menu.systems.entries.size()))
+        ++menu.systems.page;
+      RenderOrbitSystems(menu);
+    } else if (!menu.systems.open && *pressed >= 0 && static_cast<size_t>(*pressed) < menu.items.size())
       RunOrbitItem(menu, menu.items[static_cast<size_t>(*pressed)]);
     else
       SetOrbitMenuOpen(menu, false);
   }
   if (!menu.open)
     return;
+  if (menu.systems.open && std::chrono::steady_clock::now() >= menu.systems.refresh_at) {
+    menu.systems.refresh_at = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    auto current            = OrbitReadSystems();
+    if (current != menu.systems.entries) {
+      menu.systems.entries = std::move(current);
+      RenderOrbitSystems(menu);
+    }
+  }
   // Chat can open, close or be resized under an open menu.
   FitOrbitArea(menu);
   if (PressedBesideGame(menu)) {
@@ -700,7 +992,7 @@ void OrbitMenusFrame()
         SetOrbitMenuOpen(menu, false);
       RemoveOrbitMenu(menu);
     } else if (built) {
-      UpdateOrbitMenu(menu, press && press->menu == menu.id ? std::optional(press->part) : std::nullopt);
+      UpdateOrbitMenu(menu, press && press->menu == menu.id ? press : std::nullopt);
     } else if (on && !BuildOrbitMenu(menu)) {
       menu.failed = true;
       menu.buttons.clear();

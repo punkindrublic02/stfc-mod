@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 
 struct FleetPlayerData;
@@ -19,6 +20,29 @@ struct Cargo {
   double current         = 0;
   double protected_limit = 0;
 };
+
+inline bool CanRecallCargo(const Cargo& cargo, bool enabled, bool tile, bool recallable, int64_t fleet,
+                           int64_t expected_fleet)
+{ return enabled && tile && recallable && fleet != 0 && fleet == expected_fleet && cargo.known && cargo.opc; }
+
+struct RecallButtonPlacement {
+  float                  x, y, width;
+  static constexpr float height = 40.0f;
+};
+
+inline std::optional<RecallButtonPlacement> PlaceRecallButton(float left, float bottom, float right, float top, float x,
+                                                              float y, float tile_width)
+{
+  if (!std::isfinite(left) || !std::isfinite(bottom) || !std::isfinite(right) || !std::isfinite(top)
+      || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(tile_width) || right - left < 68.0f
+      || top - bottom < RecallButtonPlacement::height + 4.0f)
+    return std::nullopt;
+  const float width = std::min(std::clamp(tile_width - 4.0f, 64.0f, 100.0f), right - left - 4.0f);
+  return RecallButtonPlacement{std::clamp(x, left + width * 0.5f + 2.0f, right - width * 0.5f - 2.0f),
+                               std::clamp(y, bottom + RecallButtonPlacement::height * 0.5f + 2.0f,
+                                          top - RecallButtonPlacement::height * 0.5f - 2.0f),
+                               width};
+}
 
 class SampleCache
 {

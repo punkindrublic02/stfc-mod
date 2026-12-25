@@ -4,6 +4,7 @@
 
 #include "config.h"
 #include "features/features.h"
+#include "features/galaxy_navigation.h"
 #include "shortcuts.h"
 
 #include "game/app.h"
@@ -48,6 +49,32 @@ template <SectionID Section> void GotoNavigation()
   else
     NavigationSectionManager::ChangeNavigationSection(Section);
 }
+
+struct GalaxyDestination {
+  int32_t instance;
+  int64_t galaxy;
+};
+
+std::optional<GalaxyDestination> GalaxyForView(bool veil)
+{
+  auto* manager = GameManager::Existing();
+  auto  server  = il2cpp::GcHandle::Strong(manager ? manager->ServerInfo() : nullptr);
+  auto  instance =
+      il2cpp::GcHandle::Strong(server ? server.Get<GameServerInfo>()->InstanceForGalaxyView(veil) : nullptr);
+  if (!instance)
+    return std::nullopt;
+  auto*      info   = instance.Get<ServerInstanceInfo>();
+  const auto id     = info->TryCall<"get_Id", int32_t>();
+  const auto galaxy = info->TryCall<"get_GalaxyId", int32_t>();
+  const auto type   = info->TryCall<"get_Type", int32_t>();
+  // GameWorld=0, Regional=2. Arena and server-clash instances are not the Veil.
+  if (!id || !galaxy || !type || !galaxy_navigation::ValidDestination(id.value, galaxy.value, type.value, veil))
+    return std::nullopt;
+  return GalaxyDestination{id.value, galaxy.value};
+}
+
+void ShowMainGalaxy()
+{ OpenGalaxyView(false); }
 
 void ShowBookmarks()
 {
@@ -182,7 +209,7 @@ constexpr ScreenShortcut kScreens[] = {
     {Action::kShowFactions, Goto<SectionID::Shop_MainFactions>},
     {Action::kShowStationExterior, Goto<SectionID::Starbase_Exterior>},
     {Action::kNativeShortcutGalaxy, Native<"OnGalaxyAction">},
-    {Action::kShowGalaxy, GotoNavigation<SectionID::Navigation_Galaxy>},
+    {Action::kShowGalaxy, ShowMainGalaxy},
     {Action::kShowStationInterior, Goto<SectionID::Starbase_Interior>},
     {Action::kShowHaven, PlanetaryBaseManager::ViewOwnHaven},
     {Action::kShowSystem, GotoNavigation<SectionID::Navigation_System>},
@@ -352,6 +379,39 @@ void OpenScreen(Action shortcut)
     return;
   pending_button.reset();
   screen->run();
+}
+
+bool GalaxyViewAvailable(bool veil)
+{ return GalaxyForView(veil).has_value(); }
+
+bool GalaxyViewActive(bool veil)
+{
+  if (Hub::CurrentSection() != SectionID::Navigation_Galaxy)
+    return false;
+  const auto destination = GalaxyForView(veil);
+  auto*      section     = NavigationSectionManager::Instance();
+  auto*      navigation  = section ? section->NavigationManager() : nullptr;
+  auto*      view        = navigation ? navigation->ViewData() : nullptr;
+  auto*      address     = view ? view->ViewingAddress() : nullptr;
+  return destination && address
+         && galaxy_navigation::IsDestination(true, address->Instance(), address->Galaxy(), destination->instance,
+                                             destination->galaxy);
+}
+
+bool OpenGalaxyView(bool veil)
+{
+  const auto destination = GalaxyForView(veil);
+  if (!destination)
+    return false;
+  auto address = il2cpp::GcHandle::Strong(
+      il2cpp::New<NodeAddress>(destination->instance, destination->galaxy, int64_t{-1}, int64_t{-1}));
+  auto data = il2cpp::GcHandle::Strong(il2cpp::New<GotoNodeSceneData>());
+  if (!address || !data || !data.Get<GotoNodeSceneData>()->SetAddress(address.Get<NodeAddress>()))
+    return false;
+  pending_button.reset();
+  spdlog::debug("[Hotkeys] Opening {} galaxy {} in instance {}", veil ? "Veil" : "home", destination->galaxy,
+                destination->instance);
+  return NavigationSectionManager::ChangeNode(data.Get<GotoNodeSceneData>());
 }
 
 void ResetScreenShortcuts()

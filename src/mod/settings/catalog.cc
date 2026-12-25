@@ -435,6 +435,8 @@ namespace
                "Highlight your deployed ships when their cargo exceeds the protected capacity."),
         TOGGLE(kPreviews, ui, fleet_hud_opc_eta, "Protected cargo time", kLive,
                "Show when a mining ship will exceed protected capacity or finish the node safely."),
+        TOGGLE(kPreviews, ui, fleet_hud_opc_recall, "Over-capacity recall button", kLive,
+               "Show a manual Recall button below over-protected-cargo ships. Never recalls automatically."),
 #if _WIN32
         TOGGLE(kPreviews, ui, instant_cargo_counter, "Instant cargo counter", kRestart,
                "Show cargo used and capacity at once instead of counting up."),

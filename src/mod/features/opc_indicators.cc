@@ -1,11 +1,14 @@
-// [ui] highlight_opc_fleets and fleet_hud_opc_eta show own-fleet cargo and
-// mining indicators from the same native observation.
+// [ui] highlight_opc_fleets, fleet_hud_opc_eta and fleet_hud_opc_recall show own-fleet cargo,
+// mining indicators and a manual native Recall action from the same observation.
 #include "config.h"
 #include "features/features.h"
 #include "features/fleet_opc_sample.h"
+#include "features/game_language.h"
+#include "settings/native_boolean_callback.h"
 #include "translations.h"
 
 #include "game/fleet_opc.h"
+#include "game/settings.h"
 
 #include <il2cpp/hook.h>
 #include <spdlog/spdlog.h>
@@ -13,8 +16,11 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -22,19 +28,27 @@
 
 namespace
 {
-constexpr std::string_view kOpcHighlight = "CommunityOPCHighlight";
-constexpr std::string_view kOpcLabel     = "CommunityOpcEtaLabel";
-constexpr std::string_view kOpcBacking   = "CommunityOpcEtaBackground";
-constexpr std::string_view kOpcCardLabel = "CommunityOpcCardEtaLabel";
+constexpr std::string_view         kOpcHighlight = "CommunityOPCHighlight";
+constexpr std::string_view         kOpcLabel     = "CommunityOpcEtaLabel";
+constexpr std::string_view         kOpcBacking   = "CommunityOpcEtaBackground";
+constexpr std::string_view         kOpcCardLabel = "CommunityOpcCardEtaLabel";
+constexpr std::string_view         kOpcRecall    = "CommunityOpcRecall";
+mod_settings::NativeCallback<void> opc_recall_click;
+struct OpcRecallRequest {
+  uint64_t generation;
+  int64_t  fleet;
+};
+std::optional<OpcRecallRequest> opc_recall_pending;
 
 struct OpcView {
   il2cpp::GcHandle source;
-  uint64_t         generation = 0;
-  int64_t          retry      = 0;
-  uint8_t          failures   = 0;
-  int64_t          fleet      = 0;
-  uintptr_t        body       = 0;
-  uintptr_t        timer      = 0;
+  uint64_t         generation   = 0;
+  int64_t          retry        = 0;
+  uint8_t          failures     = 0;
+  int64_t          fleet        = 0;
+  uintptr_t        body         = 0;
+  uintptr_t        timer        = 0;
+  int64_t          recall_after = 0;
 };
 struct OpcAppearance {
   il2cpp::GcHandle label, backing;
@@ -53,14 +67,14 @@ struct OpcMiningSample {
 using OpcMiningSamples = std::array<OpcMiningSample, 10>;
 
 struct OpcUi {
-  bool                                                 installed      = false;
-  bool                                                 updating       = false;
-  uint8_t                                              options_active = 0;
-  bool                                                 touched        = false;
-  uint64_t                                             generation     = 0;
-  int64_t                                              next           = 0;
+  bool                                                   installed      = false;
+  bool                                                   updating       = false;
+  uint8_t                                                options_active = 0;
+  bool                                                   touched        = false;
+  uint64_t                                               generation     = 0;
+  int64_t                                                next           = 0;
   std::unordered_map<FleetLocalViewController*, OpcView> views;
-  std::unordered_map<unity::Transform*, OpcAppearance> appearances;
+  std::unordered_map<unity::Transform*, OpcAppearance>   appearances;
 };
 OpcUi& Opc()
 {
@@ -84,11 +98,34 @@ void OpcSetActive(unity::GameObject* object, bool show)
 }
 void OpcShow(unity::Transform* parent, std::string_view name, bool show)
 { OpcSetActive(fleet_opc_binding::ChildObject(parent, name), show); }
+unity::Transform* OpcRecallHost(unity::Transform* body)
+{ return body ? body->parent() : nullptr; }
 void OpcHideBody(unity::Transform* body)
 {
   OpcShow(body, kOpcHighlight, false);
   OpcShow(body, kOpcLabel, false);
   OpcShow(body, kOpcBacking, false);
+  OpcShow(OpcRecallHost(body), kOpcRecall, false);
+}
+
+bool OpcRecallable(FleetState state)
+{
+  return state == FleetState::IdleInSpace || state == FleetState::Mining || state == FleetState::Impulsing
+         || state == FleetState::Capturing;
+}
+
+void OpcRecallClicked(Il2CppObject* receiver, const MethodInfo*)
+{
+  const auto id         = static_cast<LocaleTextContext*>(receiver)->Identifier();
+  uint64_t   generation = 0;
+  const auto parsed     = std::from_chars(id.data(), id.data() + id.size(), generation);
+  if (parsed.ec == std::errc{} && parsed.ptr == id.data() + id.size()) {
+    for (const auto& [_, view] : Opc().views)
+      if (view.generation == generation) {
+        opc_recall_pending = OpcRecallRequest{generation, view.fleet};
+        break;
+      }
+  }
 }
 
 unity::GameObject* OpcCreateHighlight(unity::Transform* body)
@@ -233,6 +270,161 @@ bool OpcPlace(unity::RectTransform* rect, unity::Vector2 anchor, unity::Vector2 
          && rect->TryCall<"SetAsLastSibling", void>();
 }
 
+bool OpcLayoutRecall(unity::Transform* body, unity::RectTransform* rect, unity::TextMeshProUGUI* label)
+{
+  auto* host             = OpcRecallHost(body);
+  auto* host_rect        = host ? host->As<unity::RectTransform>() : nullptr;
+  auto* body_rect        = body ? body->As<unity::RectTransform>() : nullptr;
+  auto* canvas           = host ? unity::RootCanvasOf(host) : nullptr;
+  auto* canvas_transform = canvas ? canvas->transform() : nullptr;
+  auto* canvas_rect      = canvas_transform ? canvas_transform->As<unity::RectTransform>() : nullptr;
+  auto* label_transform  = label ? label->transform() : nullptr;
+  auto* label_rect       = label_transform ? label_transform->As<unity::RectTransform>() : nullptr;
+  if (!host_rect || !body_rect || !canvas_rect || !label_rect)
+    return false;
+  const auto screen = canvas_rect->rect();
+  const auto bounds = body_rect->rect();
+  const auto bottom = canvas_rect->InverseTransformPoint(body->TransformPoint({bounds.x, bounds.y, 0.0f}));
+  const auto right =
+      canvas_rect->InverseTransformPoint(body->TransformPoint({bounds.x + bounds.width, bounds.y, 0.0f}));
+  const auto placement =
+      fleet_opc::PlaceRecallButton(screen.x, screen.y, screen.x + screen.width, screen.y + screen.height,
+                                   (bottom.x + right.x) * 0.5f, bottom.y - 24.0f, std::abs(right.x - bottom.x));
+  if (!placement)
+    return false;
+  // Native fleet artwork can have its own scale. Keep button and font sizes in canvas units instead.
+  const auto origin   = host->InverseTransformPoint(canvas_rect->TransformPoint({0.0f, 0.0f, 0.0f}));
+  const auto unit     = host->InverseTransformPoint(canvas_rect->TransformPoint({1.0f, 1.0f, 0.0f}));
+  const auto position = host->InverseTransformPoint(canvas_rect->TransformPoint({placement->x, placement->y, 0.0f}));
+  if (!std::isfinite(unit.x - origin.x) || !std::isfinite(unit.y - origin.y) || unit.x == origin.x
+      || unit.y == origin.y)
+    return false;
+  rect->SetLocalScale({unit.x - origin.x, unit.y - origin.y, 1.0f});
+  label_rect->SetLocalScale({1.0f, 1.0f, 1.0f});
+  label->SetColor({1.0f, 1.0f, 1.0f, 1.0f});
+  label->SetFontSize(20.0f);
+  label->SetFontSizeRange(14.0f, 20.0f);
+  label->SetEnableAutoSizing(true);
+  const bool ready =
+      OpcPlace(rect, host_rect->pivot(), {0.5f, 0.5f}, {placement->width, placement->height}, {position.x, position.y})
+      && OpcPlace(label_rect, {0.5f, 0.5f}, {0.5f, 0.5f}, {placement->width - 8.0f, placement->height - 6.0f}, {})
+      && OpcText(label, "<b>" + GameText("fleetbar_recall", "fleet_bar", "RECALL") + "</b>");
+  // CreateUiObject starts inactive; enabling the button does not enable its text child.
+  OpcSetActive(label->gameObject(), ready);
+  return ready;
+}
+
+bool OpcRenderRecall(unity::Transform* body, uint64_t generation, bool enabled)
+{
+  auto* host = OpcRecallHost(body);
+  if (!host || !opc_recall_click.method())
+    return false;
+  const auto label_name = "RecallGeneration" + std::to_string(generation);
+  if (auto* existing = fleet_opc_binding::ChildObject(host, kOpcRecall)) {
+    if (!existing->transform()->Find(label_name)) {
+      existing->Set<"name">(il2cpp::NewString("CommunityOpcRecallRetired"));
+      unity::Destroy(existing);
+      return false;
+    }
+    if (auto* button = existing->GetComponent<unity::Button>()) {
+      auto* label_object = fleet_opc_binding::ChildObject(existing->transform(), label_name);
+      auto* label        = label_object ? label_object->GetComponent<unity::TextMeshProUGUI>() : nullptr;
+      auto* rect         = existing->transform()->As<unity::RectTransform>();
+      if (!rect || !OpcLayoutRecall(body, rect, label)) {
+        OpcSetActive(existing, false);
+        return false;
+      }
+      button->SetInteractable(enabled);
+      OpcSetActive(existing, true);
+      return true;
+    }
+    return false;
+  }
+  il2cpp::GcHandle root;
+  auto*            rect   = unity::CreateUiObject(kOpcRecall, host, root);
+  auto*            object = rect ? rect->gameObject() : nullptr;
+  if (!object)
+    return false;
+  const auto layer = body->gameObject()->layer();
+  object->SetLayer(layer);
+  object->SetActive(false);
+  auto* donor    = body->gameObject()->GetComponentInChildren<unity::TextMeshProUGUI>();
+  auto  font     = il2cpp::GcHandle::Strong(donor ? donor->font() : nullptr);
+  auto* image    = object->AddComponent<unity::Image>();
+  auto* button   = object->AddComponent<unity::Button>();
+  auto  receiver = il2cpp::GcHandle::Strong(LocaleTextContext::New(std::to_string(generation)));
+  auto  action   = il2cpp::GcHandle::Strong(
+      receiver ? unity::UnityAction::New(receiver.Get<il2cpp::Object>(), il2cpp::Method(opc_recall_click.method()))
+               : nullptr);
+  auto* label           = OpcEnsureLabel(rect, label_name);
+  auto* label_transform = label ? label->transform() : nullptr;
+  auto* label_rect      = label_transform ? label_transform->As<unity::RectTransform>() : nullptr;
+  if (label) {
+    label->gameObject()->SetLayer(layer);
+    if (font)
+      label->SetFont(font.Get<il2cpp::Object>());
+  }
+  if (auto* layout = object->AddComponent<unity::LayoutElement>())
+    layout->SetIgnoreLayout(true);
+  if (!image || !button || !action || !label_rect || !button->AddListener(action.Get<unity::UnityAction>())
+      || !OpcLayoutRecall(body, rect, label)) {
+    object->Set<"name">(il2cpp::NewString("CommunityOpcRecallRetired"));
+    unity::Destroy(object);
+    return false;
+  }
+  image->SetColor({0.55f, 0.18f, 0.08f, 1.0f});
+  image->SetRaycastTarget(true);
+  button->SetTargetGraphic(image);
+  button->SetInteractable(enabled);
+  object->SetActive(true);
+  return true;
+}
+
+void OpcProcessRecall()
+{
+  if (!opc_recall_pending)
+    return;
+  const auto request    = std::exchange(opc_recall_pending, std::nullopt).value();
+  const auto generation = request.generation;
+  auto&      state      = Opc();
+  const auto found =
+      std::ranges::find_if(state.views, [&](const auto& entry) { return entry.second.generation == generation; });
+  if (found == state.views.end() || OpcNow() < found->second.recall_after)
+    return;
+  const auto expected = request.fleet;
+  if (found->second.fleet != expected)
+    return;
+  auto  source_root = il2cpp::GcHandle::Strong(found->second.source.Get());
+  auto* source      = source_root.Get<FleetLocalViewController>();
+  if (!source || !unity::Alive(source) || !unity::ActiveAndEnabled(source))
+    return;
+  auto  fleet_root = il2cpp::GcHandle::Strong(source->fleet());
+  auto* fleet      = fleet_root.Get<FleetPlayerData>();
+  if (!fleet)
+    return;
+  const auto slot         = fleet->TryCall<"get_Index", int32_t>();
+  const auto id           = fleet->TryCall<"get_Id", int64_t>();
+  const auto native_state = fleet->TryCall<"get_CurrentState", FleetState>();
+  if (!slot || !id || !native_state)
+    return;
+  auto* bar      = fleet_opc_binding::Bar(source);
+  auto  bar_root = il2cpp::GcHandle::Strong(bar);
+  if (!bar || bar->fleetPanelController() == source)
+    return;
+  fleet_opc::Invalidate(slot.value);
+  const auto cargo = fleet_opc::Read(fleet, slot.value, id.value, static_cast<int32_t>(native_state.value));
+  if (!fleet_opc::CanRecallCargo(cargo, Config::Get().ui.fleet_hud_opc_recall, true, OpcRecallable(native_state.value),
+                                 id.value, expected))
+    return;
+  const auto current = state.views.find(source);
+  if (current == state.views.end() || current->second.generation != generation || source->fleet() != fleet
+      || !unity::ActiveAndEnabled(source))
+    return;
+  current->second.recall_after = OpcNow() + 1500;
+  if (source->RequestAction(fleet, ActionType::Recall, 0, ActionBehaviour::Default))
+    spdlog::info("[OpcIndicators] Manual recall requested for fleet {}", id.value);
+}
+
 bool OpcRenderEta(unity::Transform* body, bool selected, const fleet_opc::Status& status)
 {
   const auto display = std::string(Translate(fleet_opc::Display(status)));
@@ -328,6 +520,10 @@ void OpcRelease(FleetLocalViewController* source)
     return;
   auto body = il2cpp::GcHandle::Strong(fleet_opc_binding::Body(view));
   OpcHideBody(body.Get<unity::Transform>());
+  if (auto* recall = fleet_opc_binding::ChildObject(OpcRecallHost(body.Get<unity::Transform>()), kOpcRecall)) {
+    recall->Set<"name">(il2cpp::NewString("CommunityOpcRecallRetired"));
+    unity::Destroy(recall);
+  }
   OpcShow(fleet_opc_binding::TimerAnchor(view), kOpcCardLabel, false);
 }
 
@@ -369,21 +565,22 @@ void OpcRefresh(FleetLocalViewController* key, OpcMiningSamples* samples = nullp
     state.views.erase(found);
     return;
   }
-  const auto generation        = found->second.generation;
-  const auto still_owned       = [&] {
+  const auto generation  = found->second.generation;
+  const auto still_owned = [&] {
     const auto current = state.views.find(key);
     return current != state.views.end() && current->second.generation == generation;
   };
   const bool eta               = Config::Get().ui.fleet_hud_opc_eta;
   const bool highlight_enabled = Config::Get().ui.highlight_opc_fleets;
-  if (!eta && !highlight_enabled && !state.touched)
+  const bool recall_enabled    = Config::Get().ui.fleet_hud_opc_recall;
+  if (!eta && !highlight_enabled && !recall_enabled && !state.touched)
     return;
-  state.touched   = state.touched || eta || highlight_enabled;
+  state.touched   = state.touched || eta || highlight_enabled || recall_enabled;
   auto* body      = fleet_opc_binding::Body(source);
   auto  body_root = il2cpp::GcHandle::Strong(body);
   if (!still_owned())
     return;
-  if (!eta && !highlight_enabled) {
+  if (!eta && !highlight_enabled && !recall_enabled) {
     OpcHideBody(body);
     OpcShow(fleet_opc_binding::TimerAnchor(source), kOpcCardLabel, false);
     return;
@@ -423,9 +620,14 @@ void OpcRefresh(FleetLocalViewController* key, OpcMiningSamples* samples = nullp
   const bool can_observe_mining = eta && fleet_state.value == FleetState::Mining;
   const auto status = can_observe_mining ? OpcObserveMining(fleet_root, slot.value, id.value, native_state, samples)
                                          : fleet_opc::Status{};
-  const bool show =
-      can_highlight
-      && (can_observe_mining ? status.cargo.opc : fleet_opc::Read(fleet, slot.value, id.value, native_state).opc);
+  const auto cargo = can_observe_mining
+                         ? status.cargo
+                         : (can_highlight || recall_enabled ? fleet_opc::Read(fleet, slot.value, id.value, native_state)
+                                                            : fleet_opc::Cargo{});
+  const bool show  = can_highlight && cargo.opc;
+  const bool show_recall  = body
+                            && fleet_opc::CanRecallCargo(cargo, recall_enabled, bar && !panel_component,
+                                                         OpcRecallable(fleet_state.value), id.value, id.value);
   const auto display      = std::string(Translate(fleet_opc::Display(status)));
   auto*      timer        = panel_component ? fleet_opc_binding::TimerAnchor(source) : nullptr;
   auto       timer_root   = il2cpp::GcHandle::Strong(timer);
@@ -434,6 +636,8 @@ void OpcRefresh(FleetLocalViewController* key, OpcMiningSamples* samples = nullp
     return;
   if (!show)
     OpcShow(body, kOpcHighlight, false);
+  if (!show_recall)
+    OpcShow(OpcRecallHost(body), kOpcRecall, false);
   if (display.empty()) {
     OpcShow(body, kOpcLabel, false);
     OpcShow(body, kOpcBacking, false);
@@ -453,7 +657,7 @@ void OpcRefresh(FleetLocalViewController* key, OpcMiningSamples* samples = nullp
     current->second.retry    = 0;
     current->second.failures = 0;
   }
-  if (!show && display.empty() && card_display.empty()) {
+  if (!show && !show_recall && display.empty() && card_display.empty()) {
     current->second.retry    = 0;
     current->second.failures = 0;
     return;
@@ -470,12 +674,14 @@ void OpcRefresh(FleetLocalViewController* key, OpcMiningSamples* samples = nullp
     return;
   }
   bool success = true;
+  if (show_recall)
+    success = OpcRenderRecall(body, generation, OpcNow() >= current->second.recall_after);
   if (show) {
     auto* highlight = fleet_opc_binding::ChildObject(body, kOpcHighlight);
     if (!highlight)
       highlight = OpcCreateHighlight(body);
     OpcSetActive(highlight, true);
-    success = highlight != nullptr;
+    success = highlight != nullptr && success;
   }
   if (!display.empty())
     success = OpcRenderEta(body, selected_view, status) && success;
@@ -510,7 +716,9 @@ void OpcBind(FleetLocalViewController* source)
   if (!weak)
     return;
   state.views.insert_or_assign(source, OpcView{std::move(weak), ++state.generation});
-  if (!state.updating && (Config::Get().ui.highlight_opc_fleets || Config::Get().ui.fleet_hud_opc_eta)) {
+  if (!state.updating
+      && (Config::Get().ui.highlight_opc_fleets || Config::Get().ui.fleet_hud_opc_eta
+          || Config::Get().ui.fleet_hud_opc_recall)) {
     state.updating = true;
     OpcRefresh(source);
     state.updating = false;
@@ -521,14 +729,15 @@ void OpcFrame()
   auto& state = Opc();
   if (state.updating)
     return;
+  OpcProcessRecall();
   if (state.views.empty()) {
     state.appearances.clear();
     return;
   }
-  const auto& ui = Config::Get().ui;
-  const auto  enabled =
-      uint8_t{static_cast<uint8_t>((ui.highlight_opc_fleets ? 1 : 0) | (ui.fleet_hud_opc_eta ? 2 : 0))};
-  const bool changed = enabled != state.options_active;
+  const auto& ui      = Config::Get().ui;
+  const auto  enabled = uint8_t{static_cast<uint8_t>((ui.highlight_opc_fleets ? 1 : 0) | (ui.fleet_hud_opc_eta ? 2 : 0)
+                                                     | (ui.fleet_hud_opc_recall ? 4 : 0))};
+  const bool  changed = enabled != state.options_active;
   if (!enabled && !changed)
     return;
   const auto now = OpcNow();
@@ -567,7 +776,8 @@ void FleetLocalViewController_OnCurrentCargoReactiveEvent_OpcHook(auto original,
                                                                   int32_t dirty_flags)
 {
   original(_this, dirty_flags);
-  if (!Config::Get().ui.highlight_opc_fleets && !Config::Get().ui.fleet_hud_opc_eta)
+  if (!Config::Get().ui.highlight_opc_fleets && !Config::Get().ui.fleet_hud_opc_eta
+      && !Config::Get().ui.fleet_hud_opc_recall)
     return;
   auto       root = il2cpp::GcHandle::Strong(_this->fleet());
   const auto slot = root ? root.Get<FleetPlayerData>()->TryCall<"get_Index", int32_t>() : il2cpp::CallResult<int32_t>{};
@@ -581,6 +791,9 @@ void FleetLocalViewController_OnCurrentCargoReactiveEvent_OpcHook(auto original,
 }
 bool InstallOpcIndicators()
 {
+  if (!opc_recall_click.Initialize(InstanceMethodLike<LocaleTextContext>(IL2CPP_TYPE_VOID, {}).Info(),
+                                   OpcRecallClicked))
+    spdlog::warn("[OpcIndicators] Recall button unavailable: native callback schema changed");
   using View       = FleetLocalViewController::Class;
   const auto bind  = View::Method<void(il2cpp::Object*, il2cpp::Object*)>("BindDataContext");
   const auto cargo = View::Method<void(int32_t)>("OnCurrentCargoReactiveEvent");

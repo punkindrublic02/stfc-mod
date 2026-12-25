@@ -1052,6 +1052,7 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
   r.Read("ui", "mining_preview_cargo_first", u.mining_preview_cargo_first);
   r.Read("ui", "highlight_opc_fleets", u.highlight_opc_fleets);
   r.Read("ui", "fleet_hud_opc_eta", u.fleet_hud_opc_eta);
+  r.Read("ui", "fleet_hud_opc_recall", u.fleet_hud_opc_recall);
   r.Read("ui", "show_station_cargo", u.show_station_cargo);
   r.Read("ui", "show_hostile_cargo", u.show_hostile_cargo);
   r.Read("ui", "show_armada_cargo", u.show_armada_cargo);

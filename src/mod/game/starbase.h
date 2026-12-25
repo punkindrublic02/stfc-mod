@@ -10,6 +10,22 @@
 
 #include <cstdint>
 
+struct StarbaseData : il2cpp::Object {
+  using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "StarbaseData">;
+
+  NodeAddress* Address()
+  { return Get<"Address", NodeAddress*>(); }
+};
+
+struct StarbaseManager : unity::Behaviour {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.Starbase", "StarbaseManager">;
+
+  static StarbaseManager* Instance()
+  { return Class::Get<"Instance", StarbaseManager*>(); }
+  StarbaseData* GetHomeStarbaseData()
+  { return Call<"GetHomeStarbaseData", StarbaseData*>(); }
+};
+
 // One station module: its level and the building it is.
 struct ModuleData : il2cpp::Object {
   using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "ModuleData">;

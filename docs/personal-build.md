@@ -37,11 +37,34 @@ Other presets are unchanged. A queued transfer expires after five minutes;
 the saved library entry remains. Native save submission is not server confirmation.
 Unlocked seats, ownership and normal game restrictions still apply.
 
+## Galaxy Views And Cargo Recall
+
+The Views menu separates Galaxy (your home galaxy) from Veil (the regional
+instance supplied by the game). Galaxy no longer restores a saved Veil view.
+Veil is unavailable until the game supplies its regional destination; arena
+and server-clash instances are not substituted. These buttons only change
+the view, not the ship's location. The Galaxy shortcut also uses the home galaxy.
+
+Systems opens a compact list rather than restoring the last viewed system.
+Home is always first and uses the base's current system, even with no ships
+docked. Other entries group deployed ships by system and show their dock letters.
+The list refreshes while open, has five entries per page, and rechecks the
+destination on selection. Missing location data disables Home; ships without a
+known deployed system are omitted. Selecting a system never sends a ship there.
+
+`[ui] fleet_hud_opc_recall = true` adds a manual Recall button at the bottom of
+an over-protected-cargo ship's fleet-bar tile. It is independent of the OPC
+highlight and mining timer. The button rechecks the ship, cargo and recallable
+state on click and uses the game's normal Recall action and confirmations.
+It never automatically recalls ships. Turn the setting off to hide the button.
+
 ## Validation Boundary
 
 Offline tests cover settings, sync, queue selection, PM policy, stronghold math,
 and website/library ownership and expiry. Desktop/mobile browser tests cover the
 crew library and transfer confirmation. Native chat, ship-buff and preset hooks
 must still be smoke-tested in the current game client before broad distribution.
+Galaxy/Veil routing and the OPC button's placement and native confirmation also
+require an in-game check; offline tests cannot validate the live UI hierarchy.
 This is an unofficial personal build based on an upstream release, not an official release.
 The older repaired XMake project remains separate and unchanged by this upgrade.

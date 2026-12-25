@@ -1104,6 +1104,10 @@ highlight_opc_fleets = true
 # Show when your mining ship will exceed protected capacity or finish the node safely.
 fleet_hud_opc_eta = true
 
+# Show a manual Recall button below a deployed ship's icon once cargo exceeds protection.
+# Uses the game's normal Recall action and confirmations; never recalls automatically.
+fleet_hud_opc_recall = true
+
 # Set to true to always show the rewards for selected ships/stations
 show_station_cargo = true
 

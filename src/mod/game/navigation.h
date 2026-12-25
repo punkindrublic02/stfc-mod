@@ -158,6 +158,58 @@ struct NavigationViewData : il2cpp::Object {
   { return Get<"ViewingAddress", NodeAddress*>(); }
 };
 
+struct TreeNodeAttributes : il2cpp::Object {
+  using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "TreeNodeAttributes">;
+
+  std::string Name()
+  { return il2cpp::ToUtf8(Get<"Name", Il2CppString*>()); }
+};
+
+struct TreeNode : il2cpp::Object {
+  using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "TreeNode">;
+
+  TreeNodeAttributes* ParsedAttributes()
+  { return Get<"ParsedAttributes", TreeNodeAttributes*>(); }
+};
+
+struct GameWorldManager : MonoSingleton<GameWorldManager> {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.Navigation", "GameWorldManager">;
+
+  TreeNode* GetTreeNode(int64_t system)
+  { return Call<"GetTreeNode", TreeNode*(int64_t)>(system); }
+};
+
+struct ServerInstanceInfo : il2cpp::Object {
+  using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "ServerInstanceInfo">;
+};
+
+struct GameServerInfo : il2cpp::Object {
+  using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "GameServerInfo">;
+
+  ServerInstanceInfo* InstanceForGalaxyView(bool regional)
+  { return regional ? Get<"RegionalInstance", ServerInstanceInfo*>() : Get<"HomeInstance", ServerInstanceInfo*>(); }
+};
+
+struct GameManager : MonoSingleton<GameManager> {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.Game", "GameManager">;
+
+  GameServerInfo* ServerInfo()
+  { return Get<"ServerInfo", GameServerInfo*>(); }
+};
+
+struct GotoNodeSceneData : il2cpp::Object {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.Navigation", "GotoNodeSceneData">;
+
+  bool SetAddress(NodeAddress* address)
+  {
+    // Never navigate with a default address when this client has changed its scene payload.
+    if (!Class::HasField<"NodeAddress", NodeAddress*>())
+      return false;
+    SetField<"NodeAddress">(address);
+    return true;
+  }
+};
+
 struct NavigationInteractionUIViewController;
 
 struct NavigationManager : il2cpp::Object {
@@ -190,6 +242,14 @@ struct NavigationSectionManager : unity::Behaviour {
   { return Class::Get<"Instance", NavigationSectionManager*>(); }
   static void ChangeNavigationSection(SectionID sectionId, int64_t systemId = -1)
   { Class::Call<"ChangeNavigationSection">(sectionId, systemId); }
+
+  static bool ChangeNode(GotoNodeSceneData* data)
+  {
+    if (!Class::StaticMethod<void(GotoNodeSceneData*)>("ChangeNavigationSection"))
+      return false;
+    Class::Call<"ChangeNavigationSection", void(GotoNodeSceneData*)>(data);
+    return true;
+  }
 
   // Closes whatever interaction menu is open in space before the mod acts on a fleet.
   static void HideInteraction()

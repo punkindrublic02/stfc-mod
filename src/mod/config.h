@@ -445,6 +445,7 @@ public:
     bool mining_preview_cargo_first = true;
     bool highlight_opc_fleets       = true;
     bool fleet_hud_opc_eta          = true;
+    bool fleet_hud_opc_recall       = true;
     bool instant_cargo_counter      = true;
     // Decimal places in abbreviated cargo values such as 1.25M.
     int cargo_significant_decimals = 2;

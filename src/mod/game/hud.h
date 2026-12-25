@@ -50,7 +50,14 @@ struct HudNavigationViewController : unity::Behaviour {
   bool CanShowGalacticAnomaly()
   { return Call<"CanShowGalacticAnomaly", bool>(); }
   NavigationViewData* CanvasContext()
-  { return Get<"CanvasContext", NavigationViewData*>(); }
+  {
+    if (auto* context = Field<"m_context", NavigationViewData*>())
+      return context;
+    auto* canvas  = Field<"m_canvasController", CanvasController*>();
+    auto* context = unity::Alive(canvas) ? canvas->Context() : nullptr;
+    // NavigationViewData has moved between client builds; read it on its runtime class.
+    return static_cast<NavigationViewData*>(context);
+  }
 };
 
 // The upper-right drawer with Help All, Engage and Claim.

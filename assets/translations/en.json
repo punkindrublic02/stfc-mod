@@ -206,6 +206,10 @@
         "label": "Protected cargo time",
         "help": "Show when a mining ship will exceed protected capacity or finish the node safely."
       },
+      "fleet_hud_opc_recall": {
+        "label": "Over-capacity recall button",
+        "help": "Show a manual Recall button below over-protected-cargo ships. Never recalls automatically."
+      },
       "format_cargo_values": {
         "label": "Format cargo values",
         "help": "Use Cargo decimal places for abbreviated cargo values."
@@ -1140,6 +1144,10 @@
     "coordinates": "COORDINATES",
     "settings": "SETTINGS",
     "system": "SYSTEM",
+    "systems": "SYSTEMS",
+    "home": "HOME",
+    "recall": "RECALL",
+    "veil": "VEIL",
     "galaxy": "GALAXY",
     "exterior": "EXTERIOR",
     "interior": "INTERIOR",

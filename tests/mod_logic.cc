@@ -1,6 +1,7 @@
 // Settings parsing and shortcut matching, run against production code with Unity input replaced by a fake.
 #include "config.h"
 #include "features/chat_startup.h"
+#include "features/galaxy_navigation.h"
 #include "features/instant_warp_choice.h"
 #include "features/mouse_navigation.h"
 #include "features/notification_audio.h"
@@ -9,6 +10,7 @@
 #include "features/ship_shortcut_hint.h"
 #include "features/station_attack.h"
 #include "features/streamer_text.h"
+#include "features/system_picker.h"
 #include "features/toast_text.h"
 #include "reload.h"
 #include "settings/catalog.h"
@@ -1155,23 +1157,74 @@ void Translations()
 int main()
 {
   {
+    using namespace system_picker;
+    std::vector<Entry> entries;
+    const Address      home{42, 0, 100};
+    Check(Add(entries, home, true), "Home system is included without a docked ship");
+    Check(Add(entries, {42, 0, 200}, false, 0), "Deployed ship supplies its system");
+    Check(Add(entries, {42, 0, 200}, false, 6), "Ships sharing a system are grouped");
+    Check(entries.size() == 2 && entries[1].docks == std::vector<int32_t>{0, 6}, "One row holds both ship docks");
+    Add(entries, {42, 0, 200}, false, 6);
+    Check(entries[1].docks.size() == 2, "Repeated fleet observations do not duplicate dock labels");
+    Add(entries, home, false, 2);
+    Check(entries[0].home && entries[0].docks == std::vector<int32_t>{2}, "Home and deployed ships share one entry");
+    Add(entries, {99, 123, 200}, false, 4);
+    Check(entries.size() == 3, "Identical system IDs in different galaxies are not merged");
+    Check(!Add(entries, {}, false, 1) && !Add(entries, {42, 0, -1}, false, 1),
+          "Missing addresses are not destinations");
+    Check(Pages(0) == 0 && Pages(5) == 1 && Pages(6) == 2 && Pages(11) == 3,
+          "All systems remain accessible through pages");
+    Check(ClampPage(2, 4) == 0, "A shrinking systems list returns to a valid page");
+    Check(CurrentSelection(5, 5, 0, 1, 6), "Last-page system selection is valid");
+    Check(!CurrentSelection(5, 4, 0, 1, 6), "Clicks from a stale list are discarded");
+    Check(!CurrentSelection(5, 5, 1, 1, 6), "Hidden rows cannot navigate");
+    Check(!CurrentSelection(5, 5, 0, 1, 4), "Expired pages cannot navigate");
+    for (const auto bounds : {std::array{-1820.0f, -990.0f, 40.0f, 55.0f}, std::array{-320.0f, -600.0f, 40.0f, 40.0f},
+                              std::array{-220.0f, -400.0f, 30.0f, 50.0f}}) {
+      const auto fit = Fit(bounds[0], bounds[1], bounds[2], bounds[3], 340.0f, 350.0f);
+      Check(fit.has_value(), "Systems list fits desktop, mobile-sized and docked-chat viewports");
+      if (fit)
+        Check(fit->x - 170.0f * fit->scale >= bounds[0] + 7.999f && fit->x + 170.0f * fit->scale <= bounds[2] - 7.999f
+                  && fit->y - 175.0f * fit->scale >= bounds[1] + 7.999f
+                  && fit->y + 175.0f * fit->scale <= bounds[3] - 7.999f,
+              "The complete systems list stays inside the visible game area");
+    }
+    Check(!Fit(0, 0, 0, 0, 340, 350), "Uninitialized canvas bounds are not a popup position");
+  }
+  {
+    using namespace galaxy_navigation;
+    Check(ValidDestination(42, 0, 0, false), "Galaxy uses the authenticated home instance");
+    Check(ValidDestination(99, 123, 2, true), "Veil uses the authenticated regional instance");
+    Check(!ValidDestination(99, 123, 2, false), "Galaxy never restores the Veil destination");
+    Check(!ValidDestination(42, 0, 0, true), "Veil never falls back to the main galaxy");
+    Check(!ValidDestination(99, 123, 1676718364, true), "Arena is not a Veil destination");
+    Check(!ValidDestination(-1, 123, 2, true), "Missing instance cannot be a navigation destination");
+    Check(!ValidDestination(99, -1, 2, true), "Missing galaxy cannot be a navigation destination");
+    Check(IsDestination(true, 42, 0, 42, 0), "Current home Galaxy button is disabled");
+    Check(!IsDestination(true, 99, 123, 42, 0), "Galaxy remains enabled while viewing Veil");
+    Check(!IsDestination(false, 42, 0, 42, 0), "Galaxy remains enabled in a system");
+  }
+  {
     toml::table effective;
-    auto config = Config::Parse(toml::table{}, effective, false);
+    auto        config = Config::Parse(toml::table{}, effective, false);
     Check(config->control.hostile_queue_t_click && config->patches.hostilequeueselectionhooks,
           "clean queue selection enabled by default");
     Check(!config->patches.loadingscreenhooks && !config->patches.transitionscreenhooks
               && !config->patches.loadingtiphooks,
           "clean build preserves native loading and transition screens by default");
     config = Config::Parse(toml::parse("[control]\nhostile_queue_t_click = false\n"
-                                     "[patches]\nhostilequeueselectionhooks = false"), effective, false);
+                                       "[patches]\nhostilequeueselectionhooks = false"),
+                           effective, false);
     Check(!config->control.hostile_queue_t_click && !config->patches.hostilequeueselectionhooks,
           "queue selection and its install switch can both be disabled");
     config = Config::Parse(toml::parse("[desktop]\nenabled = true\n[python]\nbridge_enabled = true\n"
-                                     "[private_chat]\nenabled = true\nallow_alliance = true\nauto_block = false\n"
-                                     "approved_player_ids = 'friend-id'"), effective, false);
+                                       "[private_chat]\nenabled = true\nallow_alliance = true\nauto_block = false\n"
+                                       "approved_player_ids = 'friend-id'"),
+                           effective, false);
     Check(config->personal.desktop_enabled && config->personal.python_bridge && config->personal.enabled
               && config->personal.allow_alliance && !config->personal.auto_block
-              && config->personal.approved_player_ids == "friend-id", "personal settings parse without legacy Config");
+              && config->personal.approved_player_ids == "friend-id",
+          "personal settings parse without legacy Config");
   }
   ShipHints();
   StringHelpers();

@@ -229,6 +229,10 @@ void ResetScreenShortcuts();
 // Opens the screen that a show_* shortcut opens, whether or not hotkeys are on.
 enum class Action : uint8_t;
 void OpenScreen(Action shortcut);
+// Explicit galaxy destinations; regional uses the game's Veil instance, never an arbitrary non-home galaxy.
+bool OpenGalaxyView(bool veil);
+bool GalaxyViewAvailable(bool veil);
+bool GalaxyViewActive(bool veil);
 
 // search_boxes.cc
 extern const Feature kArtifactSearch;
