@@ -1,5 +1,43 @@
 # Personal Overlay Development Build
 
+## R6: Upstream v2.0.0
+
+R6 merges upstream `v2.0.0` (`2749a77`) while retaining the personal features and
+the R5.5 zero-based native Preset 1 fix. The previous personal branch and build
+remain separate for rollback.
+
+Upstream additions include officer-preset and battle-log searches, officer reset
+buttons and availability indicators, station/dock labels, ship tech indicators,
+queue protection, orbit menus, configurable streamer mode and localization.
+The winter Haven theme and its loading-readiness hook remain upstream features;
+they do not register the custom login/transition panels or tips, which stay out.
+
+The Insert overlay, live debug console, paced Ctrl-T-click queue, website crew
+transfer, JSON battlelog uploads, quick scans, PM filtering, ship-buff observations
+and outbound local bridge remain included. No personal TOML, token or database is
+part of the source update. Keep the existing personal settings when testing R6.
+
+The upstream preset search only filters the displayed list. Website import still
+uses native order 0 for Preset 1, consumes a pending import only after Save, and
+requires the game's Apply action. Other presets must remain unchanged.
+
+### In-Game Smoke Check
+
+Offline compilation and tests cannot validate hooks against a running client.
+Before making R6 the normal personal build, check:
+
+1. The console opens, Insert toggles the overlay, and native transitions have no mod panel.
+2. Ctrl-T-click respects the selected ship's artifact capacity and pacing; cancellation still works.
+3. Battlelogs and quick scans reach the existing website/local receiver with the existing token.
+4. A website crew replaces native Preset 1 only after Save; Apply equips it, and a different preset is untouched.
+5. Officer-preset search, officer reset/filter controls and the battlelog search open normally.
+6. The configured PM policy, selected-ship observations and local bridge still report the current account.
+
+## Earlier Personal Fixes
+
+R5.5 maps website Preset 1 to native order 0 and adds native-Save diagnostics.
+Windows Debug binaries carry the debug resource flag as well as console logging.
+
 R5.3 shares the battle-log target's HTTP session builder for crew transfer.
 The token, proxy and standard authorization headers come from the selected existing
 TOML sync target; crew transfer has no independent token setting. The website owns

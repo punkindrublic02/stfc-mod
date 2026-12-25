@@ -84,6 +84,18 @@ struct PreScanTargetWidget : ObjectViewerBaseWidget {
   { return Field<"_rewardsButtonWidget", RewardsButtonWidget*>(); }
   GenericButtonWidget* addToQueueButtonWidget()
   { return Field<"_addToQueueButtonWidget", GenericButtonWidget*>(); }
+  bool HasInactiveOrMissingAddButton()
+  {
+    static const bool available =
+        PreScanTargetWidget::Class::HasField<"_addToQueueButtonWidget", GenericButtonWidget*>();
+    if (!available)
+      return false;
+    auto* add = addToQueueButtonWidget();
+    if (!add)
+      return true;
+    const auto active = add->TryCall<"get_isActiveAndEnabled", bool>();
+    return active && !active.value;
+  }
   GenericButtonWidget* armadaAttackButton()
   { return Field<"_armadaAttackButton", GenericButtonWidget*>(); }
 };
