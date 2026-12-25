@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -103,7 +104,11 @@ export function createCompanion({ port = 8788, fetcher = fetch } = {}) {
   return server;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === fileURLToPath(new URL(`file:///${process.argv[1].replaceAll('\\', '/')}`))) {
+export function isMainModule(path, moduleURL) {
+  return Boolean(path) && pathToFileURL(resolve(path)).href === moduleURL;
+}
+
+if (isMainModule(process.argv[1], import.meta.url)) {
   const server = createCompanion();
   server.listen(8788, '127.0.0.1', () => console.log('STFC desktop: http://127.0.0.1:8788'));
   server.on('error', error => { console.error(error.message); process.exitCode = 1; });

@@ -19,6 +19,10 @@ and read the [release/install notes](docs/personal-r7-release.md) or
 [personal feature guide](docs/personal-build.md). Python is not required for the
 DLL. Keep existing personal TOML settings and tokens when updating.
 
+Mac users: the [personal Mac preview guide](docs/personal-macos.md) covers
+Apple Silicon/Intel builds, the separate preview launcher and the optional
+browser companion. Native Mac downloads remain test builds until checked in-game.
+
 ## Start here
 
 | You want to | Read |

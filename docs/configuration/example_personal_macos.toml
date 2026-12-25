@@ -1,0 +1,32 @@
+# Blank-token Mac preview starter. Back up and keep existing personal settings when updating.
+[ui]
+orbit_menu_left = true
+orbit_menu_right = true
+highlight_opc_fleets = true
+fleet_hud_opc_eta = true
+fleet_hud_opc_recall = true
+
+[control]
+hostile_queue_t_click = true
+website_crews = false
+website_sync_target = "alliance"
+
+[desktop]
+enabled = false
+
+[python]
+# The legacy external TCP bridge is Windows-only in this preview.
+bridge_enabled = false
+
+[private_chat]
+enabled = false
+allow_alliance = true
+auto_block = false
+approved_player_ids = ""
+
+# Optional website uploads and crew transfer. Use your own website URL and token.
+# Enable website_crews above only when your website supports crew imports.
+# [sync.targets.alliance]
+# url = "https://YOUR-WEBSITE-API/submit"
+# token = ""
+# battlelogs = true

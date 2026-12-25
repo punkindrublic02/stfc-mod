@@ -2,8 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import http from 'node:http';
-import { createCompanion } from './server.mjs';
+import { createCompanion, isMainModule } from './server.mjs';
+import { resolve } from 'node:path';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { estimate } from './readiness.mjs';
+
+test('main-module detection handles native paths and encoded characters on each platform', () => {
+  const path = resolve('folder with spaces', 'companion #1.mjs');
+  assert.equal(isMainModule(path, pathToFileURL(path).href), true);
+  assert.equal(isMainModule(fileURLToPath(import.meta.url), import.meta.url), true);
+  assert.equal(isMainModule(undefined, import.meta.url), false);
+  assert.equal(isMainModule(resolve('another.mjs'), import.meta.url), false);
+});
 
 test('readiness excludes duplicates, expired, unknown, stale and disconnected buffs', () => {
   const row = { buffs_known: true, observed_at: 1000, artifact_level: 12, buffs: [
