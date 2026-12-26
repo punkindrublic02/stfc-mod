@@ -58,9 +58,11 @@ Control-C stops the companion. The source checkout can use the same startup scri
 
 ## Validation And Feedback
 
-GitHub Actions builds and tests each architecture on its own Mac runner, verifies
-portable library linkage, merges and verifies universal binaries, and checks
-the assembled app signature. These are build checks, not an in-game certification.
+GitHub Actions builds both architectures on Intel Mac runners to avoid Apple
+Silicon runner shortages. Intel tests run natively; ARM test programs are
+compiled but not executed. It verifies portable library linkage, merges and
+verifies universal binaries, and checks the assembled app signature. These are
+build checks, not an in-game certification or native Apple Silicon test results.
 Test launch, Galaxy/Veil/Systems, OPC Recall, one short hostile queue, a battlelog
 upload and Preset 1 import before recommending the preview to other users.
 

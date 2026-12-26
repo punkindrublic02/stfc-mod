@@ -37,14 +37,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Apple's SDK supports both targets on Intel. ARM fixtures are compiled,
+          # not executed: native Apple Silicon testing remains a preview requirement.
           - arch: arm64
             target: aarch64-macos.14.6
-            runner: macos-15
-            tests: test-launcher
+            runner: macos-26-intel
+            checks: build-tests
           - arch: x86_64
             target: x86_64-macos.14.6
             runner: macos-26-intel
-            tests: test-launcher
+            checks: test-il2cpp test-mod test-sync test-launcher
     steps:
       - uses: actions/checkout@v7
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
@@ -56,7 +58,7 @@ jobs:
           ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/stfc-personal-zig-cache
         run: |
           set -euo pipefail
-          zig build install launcher test-il2cpp test-mod test-sync ${{ matrix.tests }} \
+          zig build install launcher ${{ matrix.checks }} \
             -Dtarget=${{ matrix.target }} -Doptimize=ReleaseFast -Dstrip=true \
             -Dmoddbg=false -Dtest-optimize=Debug \
             -Dstfc_build_channel=personal-macos-preview -j3 --summary all
@@ -97,7 +99,7 @@ jobs:
           if ((result != 0)); then
             binary="$(find .zig-cache -type f -name spud-relocation-tests -print -quit)"
             if [[ -n "$binary" ]]; then
-              lldb --batch -o run -o 'thread backtrace all' -o 'register read' -- "$binary"
+              lldb --batch -o run -k 'thread backtrace all' -k 'register read' -- "$binary"
             fi
           fi
           exit "$result"

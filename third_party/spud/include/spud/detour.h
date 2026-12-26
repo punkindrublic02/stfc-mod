@@ -470,7 +470,7 @@ SPUD_TRACING_ABI_END
 // hook, the entry shard it incremented in r10 (x10). Neither ABI
 // uses those for arguments. The wrapper must read them before anything else
 // can reuse those scratch registers, so the read is inline and the wrapper
-// opts out of entry instrumentation (-finstrument-functions, -pg, XRay),
+// opts out of entry instrumentation (-finstrument-functions, -pg, XRay, stack guards),
 // which would run first and is free to clobber them. GCC instruments inlined
 // callees too, so the attribute is on the read as well.
 struct stub_registers {
@@ -481,10 +481,10 @@ struct stub_registers {
 #if defined(__GNUC__) || defined(__clang__)
 #if defined(__clang__)
 #define SPUD_WRAPPER_ATTRS                                                     \
-  __attribute__((no_instrument_function, no_profile_instrument_function,       \
-                 xray_never_instrument))
+  __attribute__((no_instrument_function, no_stack_protector,                     \
+                 no_profile_instrument_function, xray_never_instrument))
 #else
-#define SPUD_WRAPPER_ATTRS __attribute__((no_instrument_function))
+#define SPUD_WRAPPER_ATTRS __attribute__((no_instrument_function, no_stack_protector))
 #endif
 [[gnu::always_inline]] SPUD_WRAPPER_ATTRS inline stub_registers
 read_stub_registers() {
