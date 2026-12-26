@@ -17,6 +17,10 @@
 
 int main()
 {
+  const auto phase = [](const char* text) {
+    std::fprintf(stderr, "SPUD regression: %s\n", text);
+    std::fflush(stderr);
+  };
 #if _WIN32
   SYSTEM_INFO info{};
   GetSystemInfo(&info);
@@ -80,16 +84,21 @@ int main()
   // run.
   using Function = int (*)(void*);
   auto function  = reinterpret_cast<Function>(code);
+  phase("calling original fixture");
   bool passed    = function(nullptr) == 1;
   {
+    phase("creating single-argument hook");
     auto hook = spud::detour<int(Function, void*)>::create(
         function, +[](Function original, void* value) { return original(value) + 100; });
+    phase("installing single-argument hook");
     passed  = passed && hook.try_install() == spud::detour_error::kOk;
+    phase("calling single-argument hook");
     passed  = passed && function(nullptr) == 102;
     data[0] = 1;
     passed  = passed && function(nullptr) == 102;
     data[0] = 0;
     passed  = passed && function(nullptr) == 103;
+    phase("removing single-argument hook");
   }
   // Out of scope, the hook is removed and the original runs again.
   passed = passed && function(nullptr) == 4;
@@ -97,13 +106,17 @@ int main()
   using WideFunction = int (*)(void*, const char*, int, void*, void*, void*, bool, void*);
   auto wide = reinterpret_cast<WideFunction>(code);
   {
+    phase("creating eight-argument hook");
     auto hook = spud::detour<int(WideFunction, void*, const char*, int, void*, void*, void*, bool, void*)>::create(
         wide, +[](WideFunction original, void* a, const char* b, int c, void* d, void* e, void* f, bool g, void* h) {
           return original(a, b, c, d, e, f, g, h) + 200;
         });
+    phase("installing eight-argument hook");
     passed = passed && hook.try_install() == spud::detour_error::kOk;
+    phase("calling eight-argument hook");
     passed = passed && wide(nullptr, "test", 0, nullptr, nullptr, nullptr, false, nullptr) == 205;
     passed = passed && wide(nullptr, "test", 1, nullptr, nullptr, nullptr, true, nullptr) == 206;
+    phase("removing eight-argument hook");
   }
   passed = passed && function(nullptr) == 7;
 #if _WIN32

@@ -39,12 +39,12 @@ jobs:
         include:
           - arch: arm64
             target: aarch64-macos.14.6
-            runner: macos-26
+            runner: macos-15
             tests: test-launcher
           - arch: x86_64
             target: x86_64-macos.14.6
             runner: macos-26-intel
-            tests: test-launcher test-spud
+            tests: test-launcher
     steps:
       - uses: actions/checkout@v7
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
@@ -79,10 +79,33 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  detour-check:
+    name: Intel hook regression
+    runs-on: macos-26-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          cache-key: personal-macos-detour-v1
+      - name: Run hook regression with crash diagnostics
+        run: |
+          set +e
+          zig build test-spud -Dtarget=x86_64-macos.14.6 -Doptimize=ReleaseFast -Dtest-optimize=Debug -j3 --summary all
+          result=$?
+          if ((result != 0)); then
+            binary="$(find .zig-cache -type f -name spud-relocation-tests -print -quit)"
+            if [[ -n "$binary" ]]; then
+              lldb --batch -o run -o 'thread backtrace all' -o 'register read' -- "$binary"
+            fi
+          fi
+          exit "$result"
+
   package:
     name: Universal Mac preview
-    needs: build
-    runs-on: macos-26
+    needs: [build, detour-check]
+    runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
