@@ -34,8 +34,7 @@ pub fn add(build_ctx: *const Ctx, libs: Libs) void {
     {
         const module = ctx.createModule(true);
         module.addIncludePath(b.path("src/mod"));
-        module.addCSourceFiles(.{ .files = &.{ "tests/personal_overlay_snapshots.cc", "src/mod/personal/fleet_state.cc",
-            "src/mod/personal/target_assessment.cc", "src/mod/personal/stability_metrics.cc" }, .flags = flags });
+        module.addCSourceFiles(.{ .files = &.{ "tests/personal_overlay_snapshots.cc", "src/mod/personal/fleet_state.cc", "src/mod/personal/target_assessment.cc", "src/mod/personal/stability_metrics.cc" }, .flags = flags });
         addFixture(ctx, build_tests, test_mod, "personal-overlay-snapshot-tests", module);
     }
 
@@ -55,6 +54,38 @@ pub fn add(build_ctx: *const Ctx, libs: Libs) void {
     }
 
     // The action queue decisions in src/mod, header-only.
+    {
+        const module = ctx.createModule(true);
+        module.addIncludePath(b.path("src/mod"));
+        module.addCSourceFile(.{ .file = b.path("tests/preset_refresh.cc"), .flags = flags });
+        addFixture(ctx, build_tests, test_mod, "preset-refresh-tests", module);
+    }
+    {
+        const module = ctx.createModule(true);
+        module.addIncludePath(b.path("src/mod"));
+        module.addCSourceFile(.{ .file = b.path("tests/faction_order.cc"), .flags = flags });
+        addFixture(ctx, build_tests, test_mod, "faction-order-tests", module);
+    }
+    {
+        const module = ctx.createModule(true);
+        module.addIncludePath(b.path("src/mod"));
+        module.addCSourceFile(.{ .file = b.path("tests/ability_buttons.cc"), .flags = flags });
+        addFixture(ctx, build_tests, test_mod, "ability-button-tests", module);
+    }
+    {
+        const module = ctx.createModule(true);
+        module.addIncludePath(b.path("src/mod"));
+        module.addCSourceFile(.{ .file = b.path("tests/auto_claim.cc"), .flags = flags });
+        addFixture(ctx, build_tests, test_mod, "auto-claim-tests", module);
+    }
+    {
+        const module = ctx.createModule(true);
+        module.addIncludePath(b.path("src/mod"));
+        deps.nlohmannJson(ctx).linkInto(module);
+        module.addCSourceFile(.{ .file = b.path("tests/game_read.cc"), .flags = flags });
+        addFixture(ctx, build_tests, test_mod, "mod-agent-read-tests", module);
+    }
+
     {
         const module = ctx.createModule(true);
         module.addIncludePath(b.path("src/mod"));
@@ -104,6 +135,13 @@ pub fn add(build_ctx: *const Ctx, libs: Libs) void {
         module.addIncludePath(b.path("src/mod"));
         module.addCSourceFile(.{ .file = b.path("tests/fleet_opc_sample_test.cc"), .flags = flags });
         addFixture(ctx, build_tests, test_mod, "fleet-opc-sample-tests", module);
+    }
+
+    {
+        const module = ctx.createModule(true);
+        module.addIncludePath(b.path("src/mod"));
+        module.addCSourceFile(.{ .file = b.path("tests/personal_mining_observation.cc"), .flags = flags });
+        addFixture(ctx, build_tests, test_mod, "personal-mining-observation-tests", module);
     }
 
     {
@@ -183,6 +221,7 @@ pub fn add(build_ctx: *const Ctx, libs: Libs) void {
                 "src/mod/features/notification_audio.cc",
                 "src/mod/settings/catalog.cc",
                 "src/mod/settings/shortcut_editing.cc",
+                "src/mod/sync/battle_files.cc",
                 "src/mod/translations.cc",
             },
             .flags = mod_flags,
@@ -212,6 +251,7 @@ pub fn add(build_ctx: *const Ctx, libs: Libs) void {
                 "src/mod/features/notification_audio.cc",
                 "src/mod/settings/catalog.cc",
                 "src/mod/settings/shortcut_editing.cc",
+                "src/mod/sync/battle_files.cc",
                 "src/mod/translations.cc",
             },
             .flags = mod_flags,
@@ -233,7 +273,7 @@ pub fn add(build_ctx: *const Ctx, libs: Libs) void {
         inline for (.{ libs.proto, libs.proto_runtime, libs.spdlog, libs.toml, deps.nlohmannJson(ctx) }) |lib|
             lib.linkInto(module);
         module.addCSourceFiles(.{
-            .files = &.{ "tests/sync_logic.cc", "src/mod/sync/journal.cc", "src/mod/sync/records.cc", "src/mod/sync/state.cc", "src/mod/personal/quick_scan.cc" },
+            .files = &.{ "tests/sync_logic.cc", "src/mod/sync/battle_export.cc", "src/mod/sync/battle_files.cc", "src/mod/sync/journal.cc", "src/mod/sync/proto_json.cc", "src/mod/sync/records.cc", "src/mod/sync/state.cc", "src/mod/personal/quick_scan.cc" },
             .flags = mod_flags,
         });
         addFixture(ctx, build_tests, test_sync, "sync-logic-tests", module);

@@ -305,12 +305,21 @@ struct EntityGroup : il2cpp::Object {
   { return Get<"Group", ByteString*>(); }
 };
 
+struct GameServiceError : il2cpp::Object {
+  using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "Error">;
+  auto Code()
+  { return TryCall<"get_Code", int32_t>(); }
+  Il2CppString* Type()
+  { return Get<"Type", Il2CppString*>(); }
+};
 struct ServiceResponse : il2cpp::Object {
   using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "ServiceResponse">;
 
   // Google.Protobuf.Collections.RepeatedField<EntityGroup>; List resolves Count/get_Item on it.
   il2cpp::List<EntityGroup*>* EntityGroups()
   { return Get<"EntityGroups", il2cpp::List<EntityGroup*>*>(); }
+  GameServiceError* Error()
+  { return Get<"Error", GameServiceError*>(); }
 };
 
 // The platform service's responses (store offers among them), Digit.Platform.Models. They pass through the same

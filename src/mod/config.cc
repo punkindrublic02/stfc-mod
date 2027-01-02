@@ -16,8 +16,10 @@
 
 #include <algorithm>
 #include <atomic>
+#include <charconv>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -604,6 +606,13 @@ void SaveEffective(const toml::table& effective, bool create_settings)
 }
 } // namespace
 
+double FloatPrecision(double value)
+{
+  char       text[32];
+  const auto result = std::to_chars(text, text + sizeof(text), static_cast<float>(value));
+  return std::strtod(std::string(text, result.ptr).c_str(), nullptr);
+}
+
 std::string_view NotificationSoundName(NotificationSound sound)
 {
   const auto found = std::ranges::find(kNotificationSounds, sound, &Choice<NotificationSound>::value);
@@ -743,6 +752,50 @@ void Config::KeepForSession(std::string_view section, std::string_view key, cons
       {std::string(section), std::string(key), std::move(one), FileValue(applied_file, section, key)});
 }
 
+size_t Config::UnsavedChanges()
+{
+  return static_cast<size_t>(std::ranges::count_if(session_edits, [](const SessionEdit& edit) {
+    return FileValue(applied_file, edit.section, edit.key) != edit.value;
+  }));
+}
+
+bool Config::SaveChanges()
+{
+  std::vector<SessionEdit> saved;
+  try {
+    const auto path     = File::Path(File::Config());
+    const auto original = ReadConfigText(path);
+    auto       edited   = original;
+    // One setting that the file cannot take does not hold back the others.
+    for (const auto& edit : session_edits) {
+      try {
+        edited = WithSetting(edited, edit.section, edit.key, *edit.value.get(edit.key));
+        saved.push_back(edit);
+      } catch (const std::exception& error) {
+        spdlog::warn("[ModSettings] Could not save {}.{}: {}", edit.section, edit.key, error.what());
+      }
+    }
+    if (edited != original && !ReplaceConfigText(path, edited, original)) {
+      spdlog::warn("[ModSettings] Settings changed while saving");
+      return false;
+    }
+  } catch (const std::exception& error) {
+    spdlog::warn("[ModSettings] Could not save the settings: {}", error.what());
+    return false;
+  }
+  const bool complete = saved.size() == session_edits.size();
+  for (const auto& edit : saved) {
+    NoteSavedValue(edit.section, edit.key, *edit.value.get(edit.key));
+    ForgetSessionEdit(edit.section, edit.key);
+  }
+  // The values are in effect already, so a failed reload loses nothing.
+  if (!saved.empty()) {
+    spdlog::info("[ModSettings] saved {} changed settings", saved.size());
+    Reload();
+  }
+  return complete;
+}
+
 std::string Config::SettingText(std::string_view section, std::string_view key)
 {
   for (const auto& edit : session_edits)
@@ -800,6 +853,7 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
       {"alliancegamesstorehooks", &Patches::alliancegamesstorehooks},
       {"artifactexchangehooks", &Patches::artifactexchangehooks},
       {"artifactsearchhooks", &Patches::artifactsearchhooks},
+      {"autoclaimhooks", &Patches::autoclaimhooks},
       {"audioeventhooks", &Patches::audioeventhooks},
       {"battlelogsearchhooks", &Patches::battlelogsearchhooks},
       {"bufffixhooks", &Patches::bufffixhooks},
@@ -813,6 +867,7 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
       {"dailyfactionbulkclaimhooks", &Patches::dailyfactionbulkclaimhooks},
       {"doubleclickassignshiphooks", &Patches::doubleclickassignshiphooks},
       {"exocompsearchhooks", &Patches::exocompsearchhooks},
+      {"factionreputationhooks", &Patches::factionreputationhooks},
       {"storesearchhooks", &Patches::storesearchhooks},
       {"streamermodehooks", &Patches::streamermodehooks},
       {"canbuildfilterhooks", &Patches::canbuildfilterhooks},
@@ -873,6 +928,9 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
   r.Read("control", "queue_enabled", control.queue_enabled);
   r.Read("control", "hostile_queue_t_click", control.hostile_queue_t_click);
   r.Read("control", "website_crews", control.website_crews);
+  r.Read("control", "game_search", control.game_search);
+  r.Read("control", "auto_claim_free_rewards", control.auto_claim_free_rewards);
+  r.Read("control", "crew_preset_trace", control.crew_preset_trace);
   r.Read("control", "website_sync_target", control.website_sync_target);
   r.Read("desktop", "enabled", personal.desktop_enabled);
   r.Read("python", "bridge_enabled", personal.python_bridge);
@@ -902,6 +960,7 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
   r.ReadValid("graphics", "interior_zoom_scale", g.interior_zoom_scale,
               [](float v) { return std::isfinite(v) && v >= 1.0f; });
   r.Read("graphics", "fr_scale", g.fr_scale);
+  r.Read("graphics", "plain_system_background", g.plain_system_background);
   const auto read_label = [&r](const std::string& prefix, FleetLabelProfile& profile) {
     r.Choose("graphics", prefix + "_detail", profile.detail, kFleetLabelDetail);
     r.ReadValid("graphics", prefix + "_threshold", profile.zoom_threshold,
@@ -1023,18 +1082,22 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
   r.Read("ui", "show_dock_letters", u.show_dock_letters);
   r.Read("ui", "focus_search", u.focus_search);
   r.Read("ui", "artifact_search", u.artifact_search);
+  r.Read("ui", "artifact_hide_max_default_on", u.artifact_hide_max_default_on);
   r.Read("ui", "battlelog_search", u.battlelog_search);
   r.Read("ui", "officer_preset_search", u.officer_preset_search);
   r.Read("ui", "exocomp_search", u.exocomp_search);
   r.Read("ui", "store_search", u.store_search);
   r.Read("ui", "ship_can_build", u.ship_can_build);
+  r.Read("ui", "ship_can_build_default_on", u.ship_can_build_default_on);
   r.Read("ui", "officer_hide_max", u.officer_hide_max);
+  r.Read("ui", "officer_hide_max_default_on", u.officer_hide_max_default_on);
   r.Read("ui", "tech_search", u.tech_search);
   r.Read("ui", "orbit_menu_left", u.orbit_menu_left);
   r.Read("ui", "orbit_menu_right", u.orbit_menu_right);
   r.Read("ui", "orbit_galaxy_shortcut", u.orbit_galaxy_shortcut);
   r.ReadRenamed("ui", "format_cargo_values", "cargo_format", u.format_cargo_values);
   r.Read("ui", "new_cosmetics_first", u.new_cosmetics_first);
+  r.Read("ui", "sort_faction_reputation", u.sort_faction_reputation);
   r.Read("ui", "officer_sort", u.officer_sort);
   r.Read("ui", "officer_reset_buttons", u.officer_reset_buttons);
   r.Read("ui", "officer_grey_unavailable", u.officer_grey_unavailable);
@@ -1044,6 +1107,8 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
   r.Read("ui", "forbidden_tech_ship_name", u.forbidden_tech_ship_name);
   r.Read("ui", "auto_confirm_alliance_contribution", u.auto_confirm_alliance_contribution);
   r.Read("ui", "auto_confirm_reveal_ability", u.auto_confirm_reveal_ability);
+  r.Read("ui", "ability_button_recovery", u.ability_button_recovery);
+  r.Read("ui", "ability_button_diagnostics", u.ability_button_diagnostics);
   r.Read("ui", "extend_chest_purchase_max", u.extend_chest_purchase_max);
   r.Read("ui", "extend_donation_slider", u.extend_donation_slider);
   r.Read("ui", "extend_donation_max", u.extend_donation_max);
@@ -1067,6 +1132,11 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
   r.Choose("ui", "hud_missions", u.hud_missions, kHudVisibility);
   u.disabled_banner_types = ReadBannerTypes(r, "disabled_banner_types");
   u.notify_banner_types   = ReadBannerTypes(r, "notify_banner_types");
+
+  // [local_export]
+  r.Read("local_export", "battlelogs", local_export.battlelogs);
+  r.ReadValid("local_export", "battle_limit", local_export.battle_limit, [](int limit) { return limit >= 0; });
+  r.Read("local_export", "folder", local_export.folder);
 
   // [sync]
   auto sync = std::make_shared<Sync>();
@@ -1096,6 +1166,7 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
   r.Read("config", "assets_url_override", game.assets_url_override);
   r.Read("config", "dump_proto_schemas", game.dump_proto_schemas);
 
-  shortcuts_ = Shortcut::Parse(file, effective, control.hotkeys_extended, control.enable_experimental);
-  sync_      = std::move(sync);
+  shortcuts_         = Shortcut::Parse(file, effective, control.hotkeys_extended, control.enable_experimental);
+  sync->local_export = local_export;
+  sync_              = std::move(sync);
 }

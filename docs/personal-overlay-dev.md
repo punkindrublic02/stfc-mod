@@ -1,5 +1,22 @@
 # Personal Overlay Development Build
 
+## Local AI Game Search
+
+The Insert overlay's Search tab starts a read-only agent conversation through the website target's
+`/ai/mod-agent/start` route. The local OpenVINO model chooses MCP reads, observes responses, and can request follow-ups.
+The mod polls only during the conversation, executes allowlisted reads on the game thread, and returns correlated
+results. It exposes current context, selected fleet, loaded hostiles, loaded systems and cached system names.
+The Search tab shows progress, cancellation, tool trace and expandable observations. `[control] game_search` defaults
+to true. `website_sync_target` selects the existing `/submit` target and token; `website_crews` need not be enabled.
+Both `personalhooks` and the Windows personal overlay must be installed.
+
+The API, MCP bridge and OpenVINO service need the matching search changes. No game session headers, chat messages,
+player fleets, automatic movement or attack requests are sent. System catalog entries are not live spawn evidence;
+unloaded galaxies and unseen targets are not searched. Capturing is split across frames and HTTP runs on a worker.
+Results from a previous game session are discarded. Catalog searches cover all hostiles with pagination, not a
+specific family. The new DLL no longer uses the earlier fixed `/ai/mod-search` pipeline. See the website's
+`docs/in-game-search.md` for service setup.
+
 ## R6: Upstream v2.0.0
 
 R6 merges upstream `v2.0.0` (`2749a77`) while retaining the personal features and
@@ -73,6 +90,15 @@ The local outbound Python bridge requires `[python] bridge_enabled = true` and i
 receiver at port 8094. Quick-scan records are forwarded to that receiver without enabling
 the custom quick_scan stream on third-party upload targets.
 
+The Mining tab also fetches TC zero-node alerts from the local API. The mod observes
+alliance occupants in the game's already-loaded mining cache and forwards confirmed
+zero amounts through that same port 8094 bridge. Unknown amounts and unknown alliance
+membership are skipped. Repeated observations are limited to once per minute per
+node, slot and fleet; the API keeps its existing announcement cooldown and determines
+which systems belong to TC using its territory tables. Open the system to load its
+mining data; this does not inspect miners in unseen systems. The bridge name does
+not require a Python installation when the existing Node receiver handles port 8094.
+
 Enable `[patches] overlayhooks = true`. The provided settings are a blank-token example:
 merge the required settings into existing settings rather than replacing credentials.
 
@@ -86,3 +112,59 @@ Close the game before installing version.dll beside prime.exe. Keep version.pdb 
 for debugging. Back up the previous DLL and settings first. The DLL is not installed automatically.
 Successful compilation and tests do not verify live rendering or game-client hook compatibility.
 This build does not restore the obsolete unauthenticated inbound socket command executor.
+
+## Native Preset HTTP Trace
+
+In the existing `[control]` table, set `crew_preset_trace = true`, then manually save
+an officer preset. Disable it after collecting the test. `[patches] websitecrewhooks`
+must be enabled at launch. The trace works for native saves with or without a pending
+website crew; it does not submit or replay a request itself.
+
+Look for `[CrewPresetTrace]` in the live console and `community_patch.log`:
+
+- `sync_game_connection`: the sanitized game-server origin, active-session presence,
+  version and instance already held by sync. Header names and public values mirror
+  sync's game-server transport; session credentials remain redacted. This appears
+  when the connection is ready, without requiring a preset Save.
+- `native_save_arguments`: the actual arguments passed through the existing native
+  Save hook, explicitly distinguished from captured serialized HTTP bytes.
+
+- `native_request_queued`: actual game request JSON, sanitized server origin, path
+  and request header names. `name`, `order`, `slot_id` and `officer_ids` come from
+  the game's serialized body, not a reconstructed website payload. Native order
+  zero is Preset 1; officer order is captain, two bridge seats, then below decks.
+- `http_response_built`: the same trace ID, HTTP status, elapsed queue/request time,
+  response headers and JSON response with sensitive fields redacted. HTTP success
+  alone is not proof that the application accepted the preset.
+- `sync_registry_response`: a response observed through sync's existing model-registry
+  hook. The bridge accepts only a metadata-verified managed reference: either
+  HttpResponse itself or a parsing context containing a declared HttpResponse field.
+  Value-type/by-reference contexts are not guessed. It does not change that hook's signature. A response captured
+  at both points is logged once. If its request was not observed at enqueue time,
+  elapsed time is unknown rather than fabricated.
+- Non-JSON response bytes are saved beside the log as `crew-preset-response-*.bin`.
+  A binary request body, if the client uses one instead of JSON, is saved as
+  `crew-preset-request-*.bin` rather than presented as guessed JSON.
+  These files are private, unredacted account data; do not publish them. The trace
+  copies a MemoryStream without consuming it. An unsupported stream is reported
+  as unavailable rather than read destructively.
+- If no response is observed within 30 seconds, the outcome is logged as unknown,
+  not rejected. The native request continues unchanged.
+
+The supplied game metadata names `officer_presets/assign_preset` and a JSON model
+with `name`, `officer_ids`, `order` and `slot_id`. The existing game-server transport
+uses the active game session, including `X-AUTH-SESSION-ID`, game version and instance
+headers. That session is separate from the website's TOML token. The capture does
+not establish that a standalone caller can authenticate or that replay is supported;
+use a real observed request/response to verify the current client's behavior.
+Header values other than the small public protocol allowlist are always redacted.
+URLs omit credentials, query strings and fragments. No login or unrelated endpoint
+is captured, and no saved credentials are exported.
+
+Crew-transfer confirmation uses the parsed server `EntitySlots`/`EntitySlotsData`
+records already handled by sync, not just the Officer Manager's local cache.
+The exact slot, native order, name and officer IDs must match in the same game
+session. HTTP 200 and delivery to the mod are not confirmation. A 30-second
+readback timeout reports `unconfirmed`; a correlated game error reports `rejected`.
+Neither automatically retries the Save. Confirmation means the preset was read
+back, not that it was applied to a ship; native Apply remains a separate action.

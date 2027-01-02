@@ -23,6 +23,8 @@
 #include "imgui_impl_win32.h"
 #include "overlaylog.h"
 #include "personal/private_chat_filter.h"
+#include "personal/game_search.h"
+#include "translations.h"
 #include "personal/stronghold_readiness.h"
 #include "stability_metrics.h"
 #include "target_assessment.h"
@@ -69,7 +71,7 @@ static OverlayApiState g_OverlayApi;
 static std::mutex      g_OverlayApiMutex;
 static int             g_OverlayRefreshSeconds = 5;
 static int64_t         g_LastRefreshMs         = 0;
-enum class OverlayView { Native, Overview, Scans, Intel, Alliance, Crew, Events, Network };
+enum class OverlayView { Native, Overview, Scans, Intel, Alliance, Crew, Mining, Events, Network };
 static OverlayView g_OverlayView = OverlayView::Native;
 
 static void SelectOverlayView(OverlayView view)
@@ -267,6 +269,7 @@ static void RefreshOverlayApiAsync()
       switch (view) {
         case OverlayView::Overview:
           fetch(next.health, "/mod-overlay/health");
+          fetch(next.tc_zero_node_alerts, "/mod-overlay/territory/zero-node-alerts?limit=20");
           break;
         case OverlayView::Scans:
           fetch(next.quick_scans, "/mod-overlay/quick-scans?limit=20");
@@ -280,6 +283,9 @@ static void RefreshOverlayApiAsync()
           break;
         case OverlayView::Crew:
           fetch(next.crew_recommendations, "/mod-overlay/crew-recommendations?limit=12");
+          break;
+        case OverlayView::Mining:
+          fetch(next.tc_zero_node_alerts, "/mod-overlay/territory/zero-node-alerts?limit=25");
           break;
         case OverlayView::Events:
           fetch(next.events, "/mod-overlay/event-tracking?limit=20");
@@ -1545,6 +1551,43 @@ static void DrawOverlayWindow()
   ImGui::Separator();
 
   if (ImGui::BeginTabBar("stfc_overlay_tabs")) {
+    if (ImGui::BeginTabItem(std::string(Translate("Search")).c_str())) {
+      SelectOverlayView(OverlayView::Native);
+      static char question[501] = "";
+      const auto search = GetGameSearchStatus();
+      ImGui::BeginDisabled(search.busy);
+      ImGui::SetNextItemWidth(-90.0f);
+      const bool enter = ImGui::InputText("##game_search", question, sizeof(question), ImGuiInputTextFlags_EnterReturnsTrue);
+      ImGui::SameLine();
+      if ((ImGui::Button(std::string(Translate("Search")).c_str()) || enter) && question[0])
+        RequestGameSearch(question);
+      ImGui::EndDisabled();
+      if (search.busy) {
+        ImGui::TextWrapped("%s", search.progress.c_str());
+        if (ImGui::Button(std::string(Translate("Cancel")).c_str()))
+          CancelGameSearch();
+      }
+      if (!search.error.empty())
+        ImGui::TextWrapped("%s", search.error.c_str());
+      if (search.response.is_object()) {
+        const auto answer = search.response.value("answer", std::string{});
+        ImGui::TextWrapped("%s", answer.c_str());
+        if (search.response.contains("tool_trace") && search.response["tool_trace"].is_array()) {
+          ImGui::Separator();
+          for (const auto& step : search.response["tool_trace"])
+            if (step.is_object()) {
+              const auto tool = step.value("tool", std::string{}), status = step.value("status", std::string{});
+              ImGui::Text("%s: %s", tool.c_str(), status.c_str());
+            }
+        }
+        if (search.response.contains("evidence") && ImGui::TreeNode(std::string(Translate("Observations")).c_str())) {
+          const auto observations = search.response["evidence"].dump(2);
+          ImGui::TextWrapped("%s", observations.c_str());
+          ImGui::TreePop();
+        }
+      }
+      ImGui::EndTabItem();
+    }
     if (ImGui::BeginTabItem("Strongholds")) {
       SelectOverlayView(OverlayView::Native);
       DrawStrongholdTab();
@@ -1586,7 +1629,7 @@ static void DrawOverlayWindow()
       ImGui::EndTabItem();
     }
     if (ImGui::BeginTabItem("Mining")) {
-      SelectOverlayView(OverlayView::Native);
+      SelectOverlayView(OverlayView::Mining);
       DrawMiningTab(api);
       ImGui::EndTabItem();
     }

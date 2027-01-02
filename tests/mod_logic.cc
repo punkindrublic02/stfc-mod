@@ -16,6 +16,7 @@
 #include "settings/catalog.h"
 #include "settings/shortcut_editing.h"
 #include "shortcuts.h"
+#include "sync/battle_files.h"
 #include "text.h"
 #include "translations.h"
 
@@ -108,6 +109,13 @@ void StringHelpers()
   constexpr std::string_view padded = " warp  ";
   Check(AsciiStrToUpper(StripAsciiWhitespace(padded)) == "WARP", "upper-casing a trimmed view");
   Check(AsciiStrToLower("FeDeRaTiOn") == "federation", "lower-casing");
+}
+
+void Base64Text()
+{
+  Check(Base64("") == "" && Base64("f") == "Zg==" && Base64("fo") == "Zm8=" && Base64("foobar") == "Zm9vYmFy",
+        "base64 pads to whole groups");
+  Check(Base64("\xff\xfe\xfd") == "//79", "base64 reads bytes as unsigned");
 }
 
 void Timestamps()
@@ -917,6 +925,11 @@ void ModSettingsCatalog()
       Check(row.section.empty(), "Info rows name no setting");
       continue;
     }
+    if (const auto* button = std::get_if<Button>(&row.control)) {
+      Check(row.section.empty() && !button->label.empty() && !button->ready(),
+            "a button names no setting and has nothing to do without changes");
+      continue;
+    }
     if (const auto* keys = std::get_if<Keys>(&row.control)) {
       Check(row.key == Shortcut::SettingOf(keys->action).key, "a shortcut row names its own setting");
       continue;
@@ -964,6 +977,21 @@ void ModSettingsCatalog()
               "the loading image must be an image file");
         continue;
       }
+      if (row.section == "local_export") {
+        const auto path   = std::filesystem::path(STFC_EXAMPLE_SETTINGS);
+        const auto folder = path.parent_path().string();
+        auto       copied = Config::Parse({}, defaults, false);
+        text->copy(*copied, *read_back(toml::value<std::string>(folder)));
+        Check(copied->local_export.folder == folder, "the export folder copies its own setting");
+        Check(text->refuse(folder).empty() && text->refuse((path.parent_path() / "new").string()).empty(),
+              "the export folder can be one that is yet to be made");
+        Check(std::filesystem::path(TypedText(row)).is_absolute() && ShownText(row) == TypedText(row)
+                  && RowDetails(row).contains(TypedText(row)) && text->refuse(TypedText(row)).empty(),
+              "a blank export folder shows the path it stands for");
+        Check(!text->refuse("logs").empty() && !text->refuse(path.string()).empty(),
+              "the export folder must be a full path and not a file");
+        continue;
+      }
       const auto config = read_back(toml::value<std::string>("U.S.S. Enterprise, Botany Bay"));
       auto       copied = Config::Parse({}, defaults, false);
       text->copy(*copied, *config);
@@ -1003,6 +1031,9 @@ void ModSettingsCatalog()
 #endif
   Check(finds("ZOOM preset", "system_zoom_preset_1") && finds("graphics.ui_scale", "ui_scale"),
         "search takes any case and the full TOML name");
+  Check(std::ranges::any_of(SearchRows("save now"),
+                            [](const Row* row) { return std::holds_alternative<Button>(row->control); }),
+        "a button is found by its name");
   Check(SearchRows("  ").empty() && SearchRows("-").empty() && SearchRows("zoom zzz").empty(),
         "a search needs words, and all of them");
   Check(std::ranges::is_sorted(SearchRows("zoom")), "found settings stay in display order");
@@ -1042,6 +1073,50 @@ void ModSettingsCatalog()
         "the text box starts with the exact value");
   Check(NumberLimits(scale) == "Any number above 0." && NumberLimits(timer) == "From 0 to 2000.",
         "limits read as a sentence");
+}
+
+// Local exports do not require a website target or change its upload options.
+void LocalExportSettings()
+{
+  toml::table effective;
+  auto        config = Config::Parse({}, effective, false);
+  Check(!config->local_export.battlelogs && config->local_export.battle_limit == 5000
+            && config->local_export.folder.empty(),
+        "local exports are opt-in with a 5000-battle default");
+  config = Config::Parse(toml::parse("[local_export]\nbattlelogs = true\nbattle_limit = 0\nfolder = 'exports-test'"),
+                         effective, false);
+  Check(config->local_export.battlelogs && config->local_export.battle_limit == 0
+            && config->local_export.folder == "exports-test",
+        "local exports parse without a sync target and allow unlimited retention");
+  config = Config::Parse(toml::parse("[local_export]\nbattle_limit = -1"), effective, false);
+  Check(config->local_export.battle_limit == 5000, "negative export limits fall back to the default");
+
+  Config::Sync sync;
+  Check(!sync.FetchesJournals(), "no consumers means no journal downloads");
+  sync.local_export.battlelogs = true;
+  Check(sync.FetchesJournals() && sync.targets.empty() && !sync.options.battlelogs,
+        "export-only journal downloads need no sync target");
+  sync.options.battlelogs = true;
+  Check(sync.FetchesJournals(), "export and uploads share the journal download gate");
+  sync.local_export.battlelogs = false;
+  Check(sync.FetchesJournals(), "disabling exports does not disable website battle logs");
+}
+
+// The row about the saved battle logs says what the limit amounts to.
+void SavedBattleLogs()
+{
+  const auto& button = std::get<mod_settings::Button>(mod_settings::FindRow("mod.info.Saved battle logs")->control);
+  Check(button.text() == "0 of 5000 (about 950 MB)", "a typical size is used until battles are saved");
+
+  constexpr uint64_t kDay = 86'400'000ull << 23;
+  data_sync::PublishBattleFiles({.count = 800, .bytes = 800 * 200'000, .oldest = 7 * kDay, .newest = 9 * kDay});
+  Check(button.text() == "800 of 5000 (about 1.0 GB, 12 days)", "the limit is estimated from the saved battles");
+  Config::Get().local_export.battle_limit = 0;
+  Check(button.text() == "800 saved, 160 MB", "without a limit only what is saved is shown");
+  Config::Get().local_export.battle_limit = 5000;
+  data_sync::PublishBattleFiles({.failing = true});
+  Check(button.text() == "Could not save. Check the folder.", "a folder that cannot be written is reported");
+  data_sync::PublishBattleFiles({});
 }
 
 void InstantWarpChoices()
@@ -1128,6 +1203,8 @@ void Translations()
       listed(number->zero, "every name for zero can be translated");
     if (const auto* text = std::get_if<Text>(&row.control))
       listed(text->blank, "every name for a blank setting can be translated");
+    if (const auto* button = std::get_if<Button>(&row.control))
+      listed(button->label, "every button can be translated");
   }
   for (size_t language = 0; language < translations::kLanguages.size(); ++language) {
     translations::Use(language);
@@ -1209,6 +1286,33 @@ int main()
     auto        config = Config::Parse(toml::table{}, effective, false);
     Check(config->control.hostile_queue_t_click && config->patches.hostilequeueselectionhooks,
           "clean queue selection enabled by default");
+    Check(!config->control.auto_claim_free_rewards && config->patches.autoclaimhooks,
+          "automatic reward claims are opt-in but their hooks are available");
+    Check(config->ui.sort_faction_reputation && config->patches.factionreputationhooks
+              && !config->graphics.plain_system_background && !config->ui.artifact_hide_max_default_on
+              && !config->ui.ship_can_build_default_on && !config->ui.officer_hide_max_default_on,
+          "selected v2.0.2 additions preserve personal display and filter defaults");
+    config = Config::Parse(toml::parse("[graphics]\nplain_system_background = true\n"
+                                       "[ui]\nsort_faction_reputation = false\n"
+                                       "artifact_hide_max_default_on = true\nship_can_build_default_on = true\n"
+                                       "officer_hide_max_default_on = true"),
+                           effective, false);
+    Check(config->graphics.plain_system_background && !config->ui.sort_faction_reputation
+              && config->ui.artifact_hide_max_default_on && config->ui.ship_can_build_default_on
+              && config->ui.officer_hide_max_default_on,
+          "optional v2.0.2 settings can all be changed independently");
+    config = Config::Parse(toml::table{}, effective, false);
+    Check(config->ui.ability_button_recovery && !config->ui.ability_button_diagnostics,
+          "ability recovery retains its enabled default with diagnostics off");
+    config = Config::Parse(toml::parse("[ui]\nability_button_recovery = false\nability_button_diagnostics = true"),
+                           effective, false);
+    Check(!config->ui.ability_button_recovery && config->ui.ability_button_diagnostics,
+          "ability recovery can be isolated without disabling hotkeys");
+    config = Config::Parse(toml::parse("[control]\nauto_claim_free_rewards = true\n"
+                                       "[patches]\nautoclaimhooks = false"),
+                           effective, false);
+    Check(config->control.auto_claim_free_rewards && !config->patches.autoclaimhooks,
+          "automatic reward control and hook install switch parse independently");
     Check(!config->patches.loadingscreenhooks && !config->patches.transitionscreenhooks
               && !config->patches.loadingtiphooks,
           "clean build preserves native loading and transition screens by default");
@@ -1228,6 +1332,7 @@ int main()
   }
   ShipHints();
   StringHelpers();
+  Base64Text();
   Timestamps();
   ToastText();
   ShipNames();
@@ -1255,6 +1360,8 @@ int main()
   StreamerText();
   ShortcutEditing();
   ModSettingsCatalog();
+  SavedBattleLogs();
+  LocalExportSettings();
   Translations();
   if (failures)
     return EXIT_FAILURE;

@@ -489,6 +489,11 @@ enum class ActionBehaviour : int32_t {
 struct TimerDataContext : il2cpp::Object {
   unity::TimeSpan RemainingTime()
   { return Get<"RemainingTime", unity::TimeSpan>(); }
+  std::optional<int64_t> ReadRemainingTicks()
+  {
+    const auto result = TryCall<"get_RemainingTime", unity::TimeSpan>();
+    return result ? std::optional(result.value.ticks) : std::nullopt;
+  }
 };
 
 struct ShipActionPanelLocalViewController : il2cpp::Object {
@@ -502,6 +507,11 @@ struct ShipActionPanelLocalViewController : il2cpp::Object {
   { return Call<"GetRemainingCooldown", TimerDataContext*>(abilityId); }
   bool HasShipAnActiveAbilityWithActiveEffect()
   { return Call<"HasShipAnActiveAbilityWithActiveEffect", bool>(); }
+  std::optional<bool> ReadActiveAbilityEffect()
+  {
+    const auto result = TryCall<"HasShipAnActiveAbilityWithActiveEffect", bool>();
+    return result ? std::optional(result.value) : std::nullopt;
+  }
 };
 
 struct FleetLocalViewController : il2cpp::Object {
@@ -728,4 +738,14 @@ struct ActivatedAbilityManager : MonoSingleton<ActivatedAbilityManager> {
   { return Call<"GetActivatedAbilityType", int32_t>(abilityId); }
   bool CanUseAbility(FleetPlayerData* fleet, int64_t abilityId)
   { return Call<"CanUseAbility", bool>(fleet, abilityId); }
+  std::optional<bool> ReadCanUseAbility(FleetPlayerData* fleet, int64_t abilityId)
+  {
+    const auto result = TryCall<"CanUseAbility", bool(FleetPlayerData*, int64_t)>(fleet, abilityId);
+    return result ? std::optional(result.value) : std::nullopt;
+  }
+  std::optional<bool> ReadInCooldown(FleetPlayerData* fleet, int64_t abilityId)
+  {
+    const auto result = TryCall<"IsInCooldown", bool(FleetPlayerData*, int64_t)>(fleet, abilityId);
+    return result ? std::optional(result.value) : std::nullopt;
+  }
 };

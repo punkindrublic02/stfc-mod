@@ -23,6 +23,20 @@ int main()
   assert(!PlaceRecallButton(0, 0, 100, 20, 50, 0, 90));
   assert(!PlaceRecallButton(0, 0, 0, 0, 0, 0, 90));
   assert(!PlaceRecallButton(0, 0, 100, 100, 0, 0, std::numeric_limits<float>::quiet_NaN()));
+  assert(HealthBarsLift(80, -10) == 96);
+  assert(HealthBarsLift(80, 86) == 0);
+  assert(HealthBarsLift(80, 100) == 0);
+  assert(HealthBarsLift(-20, -40) == 26);
+  assert(!HealthBarsLift(std::numeric_limits<float>::infinity(), 0));
+  assert(!HealthBarsLift(0, std::numeric_limits<float>::quiet_NaN()));
+  const auto tile_recall = PlaceRecallOnTile(120, 10, 90, 1, 1, 22);
+  assert(tile_recall && tile_recall->x == 120 && tile_recall->y == 22 && tile_recall->width == 86);
+  const auto other_tile = PlaceRecallOnTile(720, 10, 90, 1, 1, 22);
+  assert(other_tile && other_tile->x == 720);
+  const auto scaled_tile = PlaceRecallOnTile(360, 30, 45, 0.5f, 0.5f, 11);
+  assert(scaled_tile && scaled_tile->x == 360 && scaled_tile->y == 18 && scaled_tile->width == 86);
+  assert(!PlaceRecallOnTile(0, 0, 90, 0, 1, 0));
+  assert(!PlaceRecallOnTile(0, 0, 90, 1, -1, 0));
   SampleCache cache;
   int         reads  = 0;
   auto        reader = [&] {

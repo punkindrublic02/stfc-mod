@@ -59,6 +59,11 @@ struct OpcAppearance {
   bool Matches(unity::RectTransform* current_label, unity::RectTransform* current_backing = nullptr) const
   { return label.Get() == current_label && backing.Get() == current_backing; }
 };
+struct OpcHealthLayout {
+  il2cpp::GcHandle source, bars, parent, wrapper;
+  uint64_t         generation;
+  int32_t          sibling;
+};
 struct OpcMiningSample {
   il2cpp::GcHandle  fleet;
   int64_t           id       = 0;
@@ -78,6 +83,7 @@ struct OpcUi {
   int64_t                                                next           = 0;
   std::unordered_map<FleetLocalViewController*, OpcView> views;
   std::unordered_map<unity::Transform*, OpcAppearance>   appearances;
+  std::unordered_map<unity::Transform*, OpcHealthLayout> health_layouts;
 };
 OpcUi& Opc()
 {
@@ -103,8 +109,112 @@ void OpcShow(unity::Transform* parent, std::string_view name, bool show)
 { OpcSetActive(fleet_opc_binding::ChildObject(parent, name), show); }
 unity::Transform* OpcRecallHost(unity::Transform* body)
 { return body ? body->parent() : nullptr; }
+void OpcRestoreHealth(unity::Transform* body)
+{
+  auto entry = Opc().health_layouts.extract(body);
+  if (entry.empty())
+    return;
+  auto  root         = il2cpp::GcHandle::Strong(entry.mapped().bars.Get());
+  auto* bars         = root.Get<unity::RectTransform>();
+  auto* parent       = entry.mapped().parent.Get<unity::Transform>();
+  auto  wrapper_root = il2cpp::GcHandle::Strong(entry.mapped().wrapper.Get());
+  auto* wrapper      = wrapper_root.Get<unity::RectTransform>();
+  if (unity::Alive(bars) && unity::Alive(parent) && unity::Alive(wrapper) && bars->parent() == wrapper) {
+    bars->SetParent(parent, false);
+    bars->SetSiblingIndex(entry.mapped().sibling);
+  }
+  if (unity::Alive(wrapper) && (!unity::Alive(bars) || bars->parent() != wrapper))
+    unity::Destroy(wrapper->gameObject());
+}
+bool OpcRaiseHealth(FleetLocalViewController* source, unity::Transform* body, uint64_t generation)
+{
+  auto       root        = il2cpp::GcHandle::Strong(fleet_opc_binding::HealthBars(source));
+  auto*      bars        = root.Get<unity::RectTransform>();
+  const auto existing    = Opc().health_layouts.find(body);
+  auto*      parent      = existing != Opc().health_layouts.end() ? existing->second.parent.Get<unity::Transform>()
+                                                                  : (bars ? bars->parent() : nullptr);
+  auto       parent_root = il2cpp::GcHandle::Strong(parent);
+  auto*      tile        = body->As<unity::RectTransform>();
+  if (!bars || !parent || !tile)
+    return false;
+  const auto bounds = tile->rect();
+  const auto health = bars->rect();
+  const auto top    = parent->InverseTransformPoint(body->TransformPoint({bounds.x, bounds.y + bounds.height, 0.0f}));
+  const auto bottom = parent->InverseTransformPoint(bars->TransformPoint({health.x, health.y, 0.0f}));
+  const auto lift   = fleet_opc::HealthBarsLift(top.y, bottom.y);
+  const auto owner  = Opc().views.find(source);
+  if (!lift || owner == Opc().views.end() || owner->second.generation != generation)
+    return false;
+  const auto fleet_id = owner->second.fleet;
+  auto&      layouts  = Opc().health_layouts;
+  const auto previous = layouts.find(body);
+  if (previous != layouts.end()
+      && (previous->second.bars.Get() != bars || bars->parent() != previous->second.wrapper.Get())) {
+    OpcRestoreHealth(body);
+    return false;
+  }
+  il2cpp::GcHandle      wrapper_root;
+  unity::RectTransform* wrapper = nullptr;
+  const bool            created = previous == layouts.end();
+  if (created) {
+    auto source_weak = il2cpp::GcHandle::Weak(source);
+    auto bars_weak   = il2cpp::GcHandle::Weak(bars);
+    auto parent_weak = il2cpp::GcHandle::Weak(parent);
+    if (!source_weak || !bars_weak || !parent_weak)
+      return false;
+    auto*      parent_rect = parent->As<unity::RectTransform>();
+    const auto sibling     = bars->TryCall<"GetSiblingIndex", int32_t>();
+    if (!parent_rect || !sibling)
+      return false;
+    wrapper            = unity::CreateUiObject("CommunityOpcHealthPosition", parent, wrapper_root);
+    auto* object       = wrapper ? wrapper->gameObject() : nullptr;
+    auto* layout       = object ? object->AddComponent<unity::LayoutElement>() : nullptr;
+    auto  wrapper_weak = il2cpp::GcHandle::Weak(wrapper);
+    if (!layout || !wrapper_weak) {
+      if (object)
+        unity::Destroy(object);
+      return false;
+    }
+    layout->SetIgnoreLayout(true);
+    wrapper->Place({0, 0}, {1, 1}, parent_rect->pivot(), {}, {});
+    wrapper->SetLocalScale({1, 1, 1});
+    object->SetLayer(bars->gameObject()->layer());
+    object->SetActive(true);
+    layouts.emplace(body, OpcHealthLayout{std::move(source_weak), std::move(bars_weak), std::move(parent_weak),
+                                          std::move(wrapper_weak), generation, sibling.value});
+    // Native animators and stat layouts still own the group's local pose; only its new parent is offset.
+    bars->SetParent(wrapper, false);
+    wrapper->SetSiblingIndex(sibling.value);
+  } else {
+    wrapper_root = il2cpp::GcHandle::Strong(previous->second.wrapper.Get());
+    wrapper      = wrapper_root.Get<unity::RectTransform>();
+  }
+  if (!unity::Alive(wrapper))
+    return false;
+  const auto position = wrapper->TryCall<"get_anchoredPosition", unity::Vector2>();
+  if (!position)
+    return false;
+  if (created)
+    spdlog::debug("[OpcIndicators] Health layout fleet={} body_top={} bars_bottom={} lift={} parent={}", fleet_id,
+                  top.y, bottom.y, *lift, parent->gameObject()->Name());
+  return static_cast<bool>(wrapper->TryCall<"set_anchoredPosition", void(unity::Vector2)>(
+      unity::Vector2{position.value.x, position.value.y + *lift}));
+}
+void OpcPruneHealth()
+{
+  std::vector<unity::Transform*> retired;
+  for (const auto& [body, layout] : Opc().health_layouts) {
+    auto*      source = layout.source.Get<FleetLocalViewController>();
+    const auto owner  = Opc().views.find(source);
+    if (!source || owner == Opc().views.end() || owner->second.generation != layout.generation)
+      retired.push_back(body);
+  }
+  for (auto* body : retired)
+    OpcRestoreHealth(body);
+}
 void OpcHideBody(unity::Transform* body)
 {
+  OpcRestoreHealth(body);
   OpcShow(body, kOpcHighlight, false);
   OpcShow(body, kNodeHighlight, false);
   OpcShow(body, kNodeOpcHighlight, false);
@@ -302,18 +412,21 @@ bool OpcLayoutRecall(unity::Transform* body, unity::RectTransform* rect, unity::
     return false;
   const auto screen = canvas_rect->rect();
   const auto bounds = body_rect->rect();
-  const auto bottom = canvas_rect->InverseTransformPoint(body->TransformPoint({bounds.x, bounds.y, 0.0f}));
-  const auto right =
-      canvas_rect->InverseTransformPoint(body->TransformPoint({bounds.x + bounds.width, bounds.y, 0.0f}));
+  // Native fleet artwork can have its own scale. Keep button and font sizes in canvas units instead.
+  const auto origin        = host->InverseTransformPoint(canvas_rect->TransformPoint({0.0f, 0.0f, 0.0f}));
+  const auto unit          = host->InverseTransformPoint(canvas_rect->TransformPoint({1.0f, 1.0f, 0.0f}));
+  const auto body_position = body->TryCall<"get_localPosition", unity::Vector3>();
+  const auto body_scale    = body->localScale();
+  const auto floor = host->InverseTransformPoint(canvas_rect->TransformPoint({screen.x, screen.y + 22.0f, 0.0f}));
+  if (!body_position)
+    return false;
+  // Keep X tied to this tile. Screen-wide clamping can place the button on a different fleet's icon.
   const auto placement =
-      fleet_opc::PlaceRecallButton(screen.x, screen.y, screen.x + screen.width, screen.y + screen.height,
-                                   (bottom.x + right.x) * 0.5f, bottom.y - 24.0f, std::abs(right.x - bottom.x));
+      fleet_opc::PlaceRecallOnTile(body_position.value.x + (bounds.x + bounds.width * 0.5f) * body_scale.x,
+                                   body_position.value.y + bounds.y * body_scale.y, bounds.width * body_scale.x,
+                                   unit.x - origin.x, unit.y - origin.y, floor.y);
   if (!placement)
     return false;
-  // Native fleet artwork can have its own scale. Keep button and font sizes in canvas units instead.
-  const auto origin   = host->InverseTransformPoint(canvas_rect->TransformPoint({0.0f, 0.0f, 0.0f}));
-  const auto unit     = host->InverseTransformPoint(canvas_rect->TransformPoint({1.0f, 1.0f, 0.0f}));
-  const auto position = host->InverseTransformPoint(canvas_rect->TransformPoint({placement->x, placement->y, 0.0f}));
   if (!std::isfinite(unit.x - origin.x) || !std::isfinite(unit.y - origin.y) || unit.x == origin.x
       || unit.y == origin.y)
     return false;
@@ -324,7 +437,8 @@ bool OpcLayoutRecall(unity::Transform* body, unity::RectTransform* rect, unity::
   label->SetFontSizeRange(14.0f, 20.0f);
   label->SetEnableAutoSizing(true);
   const bool ready =
-      OpcPlace(rect, host_rect->pivot(), {0.5f, 0.5f}, {placement->width, placement->height}, {position.x, position.y})
+      OpcPlace(rect, host_rect->pivot(), {0.5f, 0.5f}, {placement->width, placement->height},
+               {placement->x, placement->y})
       && OpcPlace(label_rect, {0.5f, 0.5f}, {0.5f, 0.5f}, {placement->width - 8.0f, placement->height - 6.0f}, {})
       && OpcText(label, "<b>" + GameText("fleetbar_recall", "fleet_bar", "RECALL") + "</b>");
   // CreateUiObject starts inactive; enabling the button does not enable its text child.
@@ -671,8 +785,10 @@ void OpcRefresh(FleetLocalViewController* key, OpcMiningSamples* samples = nullp
   for (const auto name : {kOpcHighlight, kNodeHighlight, kNodeOpcHighlight})
     if (!show || !warning_visible || name != highlight_name)
       OpcShow(body, name, false);
-  if (!show_recall)
+  if (!show_recall) {
     OpcShow(OpcRecallHost(body), kOpcRecall, false);
+    OpcRestoreHealth(body);
+  }
   if (display.empty()) {
     OpcShow(body, kOpcLabel, false);
     OpcShow(body, kOpcBacking, false);
@@ -709,8 +825,15 @@ void OpcRefresh(FleetLocalViewController* key, OpcMiningSamples* samples = nullp
     return;
   }
   bool success = true;
-  if (show_recall)
+  if (show_recall) {
     success = OpcRenderRecall(body, generation, OpcNow() >= current->second.recall_after);
+    if (success)
+      success = OpcRaiseHealth(source, body, generation);
+    if (!success) {
+      OpcShow(OpcRecallHost(body), kOpcRecall, false);
+      OpcRestoreHealth(body);
+    }
+  }
   if (show) {
     auto* highlight = fleet_opc_binding::ChildObject(body, highlight_name);
     if (!highlight)
@@ -766,6 +889,7 @@ void OpcFrame()
     return;
   OpcProcessRecall();
   if (state.views.empty()) {
+    OpcPruneHealth();
     state.appearances.clear();
     state.node_watches = {};
     return;
@@ -779,6 +903,7 @@ void OpcFrame()
   const auto now = OpcNow();
   if (now < state.next && !changed)
     return;
+  OpcPruneHealth();
   if (changed) {
     for (int32_t slot = 0; slot < 10; ++slot)
       fleet_opc::Invalidate(slot);

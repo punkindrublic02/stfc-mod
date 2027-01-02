@@ -212,8 +212,20 @@ struct GotoNodeSceneData : il2cpp::Object {
 
 struct NavigationInteractionUIViewController;
 
+struct NavigationCamera : unity::Behaviour {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.Navigation", "NavigationCamera">;
+  NavigationZoom* NavZoomCamera()
+  { return Get<"NavZoomCamera", NavigationZoom*>(); }
+};
+
+struct SolarSystemView;
 struct NavigationManager : il2cpp::Object {
   using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.Navigation", "NavigationManager">;
+
+  SolarSystemView* SolarSystem()
+  { return Get<"SolarSystem", SolarSystemView*>(); }
+  ::NavigationCamera* NavigationCamera()
+  { return Get<"NavigationCamera", ::NavigationCamera*>(); }
 
   ::NavigationInteractionUIViewController* NavigationInteractionUIViewController()
   { return Get<"NavigationInteractionUIViewController", ::NavigationInteractionUIViewController*>(); }
@@ -325,12 +337,42 @@ struct NavigationInteractionUIViewController : il2cpp::Object {
   }
 };
 
+struct FlatRenderable : unity::Behaviour {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Client.Rendering", "FlatRenderable">;
+  unity::MeshRenderer* meshRenderer()
+  { return Field<"MeshRenderer", unity::MeshRenderer*>(); }
+};
+
+struct FlatRenderableLoader : unity::Behaviour {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Client.Rendering", "FlatRenderableLoader">;
+  il2cpp::Array<FlatRenderable*>* pool()
+  { return Field<"_pool", il2cpp::Array<FlatRenderable*>*>(); }
+};
+
+struct Backdrop : unity::Behaviour {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.Universe", "Backdrop">;
+};
+
+struct PopulatedSystemData : unity::Behaviour {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.Navigation", "PopulatedSystemData">;
+  ::Backdrop* Backdrop()
+  { return Get<"Backdrop", ::Backdrop*>(); }
+};
+
 struct PlanetViewUtils : il2cpp::Object {
   using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.Navigation", "PlanetViewUtils">;
 
   // The planet's 2D sprite, a Component. Calling this also runs any detour on get_FlatRenderable.
   unity::Component* FlatRenderable()
   { return static_cast<unity::Component*>(Get<"FlatRenderable", Il2CppObject*>()); }
+  PopulatedSystemData* populatedSystem()
+  { return Field<"_popData", PopulatedSystemData*>(); }
+};
+
+struct SolarSystemView : unity::Behaviour {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.Navigation", "SolarSystemView">;
+  ::PlanetViewUtils* PlanetViewUtil()
+  { return Get<"PlanetViewUtil", ::PlanetViewUtils*>(); }
 };
 
 struct CoordinateSearchContext : il2cpp::Object {

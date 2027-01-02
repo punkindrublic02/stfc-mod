@@ -135,6 +135,9 @@ struct FleetLabelProfile {
   float            zoom_threshold = 0.5f;
 };
 
+// `value` as the shortest decimal that reads back as the same float, as float settings are written to TOML.
+double FloatPrecision(double value);
+
 // Ship names from a comma list, each split by ShipNameWords, or every ship for "*".
 // The banner types [ui] disabled_banner_types and notify_banner_types can name, each with its ToastState.
 struct BannerType {
@@ -152,13 +155,13 @@ class Config final
 {
 public:
   struct Personal {
-    bool desktop_enabled = false;
-    bool python_bridge = false;
-    bool enabled = false;
-    bool allow_alliance = true;
-    bool auto_block = false;
+    bool        desktop_enabled = false;
+    bool        python_bridge   = false;
+    bool        enabled         = false;
+    bool        allow_alliance  = true;
+    bool        auto_block      = false;
     std::string approved_player_ids;
-    bool operator==(const Personal&) const = default;
+    bool        operator==(const Personal&) const = default;
   } personal;
   // Game thread only. Call it again rather than keeping the reference: a reload replaces the settings.
   [[nodiscard]] static Config& Get();
@@ -175,6 +178,11 @@ public:
   // Records a value that a shortcut has just set directly, unsaved, so that a reload keeps it until the file's own
   // value for that key changes. Game thread.
   static void KeepForSession(std::string_view section, std::string_view key, const toml::node& value);
+  // How many settings have a value for this session that the settings file does not have. Game thread.
+  static size_t UnsavedChanges();
+  // Writes those values to the settings file once, whatever save_settings is. False when any could not be written,
+  // which then stays for the session. Game thread.
+  static bool SaveChanges();
   // A text setting as it was written, with in-game edits; empty when it is not set. Game thread.
   static std::string SettingText(std::string_view section, std::string_view key);
   // SetValue for an on/off setting whose live value is `live`.
@@ -188,14 +196,15 @@ public:
   // Hook groups, one per [patches] key in alphabetical order. Users switch one off when another mod (such as a
   // BepInEx plugin) hooks the same methods, or a game update breaks it. Read once: hooks install at startup.
   struct Patches {
-    bool personalhooks = true;
-    bool overlayhooks = false;
+    bool personalhooks              = true;
+    bool overlayhooks               = false;
     bool actionqueuerecoveryhooks   = true;
     bool hostilequeueselectionhooks = true;
-    bool websitecrewhooks          = true;
+    bool websitecrewhooks           = true;
     bool alliancegamesstorehooks    = true;
     bool artifactexchangehooks      = true;
     bool artifactsearchhooks        = true;
+    bool autoclaimhooks             = true;
     bool audioeventhooks            = true;
     bool battlelogsearchhooks       = true;
     bool bufffixhooks               = true;
@@ -207,6 +216,7 @@ public:
     bool dailyfactionbulkclaimhooks = true;
     bool doubleclickassignshiphooks = true;
     bool exocompsearchhooks         = true;
+    bool factionreputationhooks     = true;
     bool storesearchhooks           = true;
     bool streamermodehooks          = true;
     bool canbuildfilterhooks        = true;
@@ -256,19 +266,22 @@ public:
   } patches;
 
   struct Control {
-    bool save_settings                   = false;
-    bool primary_requires_visible_target = false;
-    bool primary_protects_queue          = false;
-    bool kirshara_fixes                  = true;
-    bool queue_enabled                   = true;
-    bool hostile_queue_t_click           = true;
-    bool website_crews                   = false;
-    std::string website_sync_target      = "alliance";
-    bool hotkeys_enabled                 = true;
-    bool hotkeys_extended                = true;
-    bool use_scopely_hotkeys             = false;
-    bool show_modify_shortcuts           = false;
-    bool macos_navigation_mouse          = false;
+    bool        save_settings                   = false;
+    bool        primary_requires_visible_target = false;
+    bool        primary_protects_queue          = false;
+    bool        kirshara_fixes                  = true;
+    bool        queue_enabled                   = true;
+    bool        hostile_queue_t_click           = true;
+    bool        website_crews                   = false;
+    bool        game_search                     = true;
+    bool        auto_claim_free_rewards         = false;
+    bool        crew_preset_trace               = false;
+    std::string website_sync_target             = "alliance";
+    bool        hotkeys_enabled                 = true;
+    bool        hotkeys_extended                = true;
+    bool        use_scopely_hotkeys             = false;
+    bool        show_modify_shortcuts           = false;
+    bool        macos_navigation_mouse          = false;
     // Milliseconds within which pressing a ship's number again flies the camera to it.
     int select_timer = 500;
     // The repair shortcut also takes a repair's free speedup and spends speedups down to the free time.
@@ -282,8 +295,9 @@ public:
     float ui_scale_ship   = 1.0f;
     float ui_scale_viewer = 1.2f;
     // The farthest system zoom; presets and zoom shortcuts are in the same unit.
-    float zoom       = 5000.0f;
-    float haven_zoom = 4000.0f;
+    float zoom                    = 5000.0f;
+    float haven_zoom              = 4000.0f;
+    bool  plain_system_background = false;
     // Snow, Christmas trees and ice in the Haven.
     bool use_haven_winter_theme = true;
     // A multiple of the station interior's own zoom-out distance, at least 1.
@@ -393,7 +407,8 @@ public:
     bool show_dock_letters = true;
     bool focus_search      = true;
     // Adds a search box and a Hide max checkbox to the Artifact Gallery, to filter its artifacts.
-    bool artifact_search = true;
+    bool artifact_search              = true;
+    bool artifact_hide_max_default_on = false;
     // Adds a search box to the Inbox's battle reports that filters them by player, alliance, NPC and ship names.
     bool battlelog_search = true;
     // Adds a search box to Officer Presets that filters them by preset, synergy group and officer names.
@@ -403,9 +418,11 @@ public:
     // Adds a search box to the stores, such as the faction stores, that filters their offers by name.
     bool store_search = true;
     // Adds a "Can build" checkbox to ship construction that hides the hulls whose blueprints are not all there.
-    bool ship_can_build = true;
+    bool ship_can_build            = true;
+    bool ship_can_build_default_on = false;
     // Adds a "Hide max" checkbox to the Officers screen that hides the officers at their highest rank and level.
-    bool officer_hide_max = true;
+    bool officer_hide_max            = true;
+    bool officer_hide_max_default_on = false;
     // Adds a search box to the Forbidden Tech and Chaos Tech screen that filters the techs by name.
     bool tech_search = true;
     // Fold the buttons in a bottom corner of the HUD into one, which opens a ring: shortcuts left, views right.
@@ -416,7 +433,8 @@ public:
     // Abbreviated cargo values use cargo_significant_decimals.
     bool format_cargo_values = true;
     // Lists the avatars, frames and player titles that show the game's "new" marker first on the selection screen.
-    bool new_cosmetics_first = true;
+    bool new_cosmetics_first     = true;
+    bool sort_faction_reputation = true;
     // Restores the Below Deck Ability officer sort option.
     bool officer_sort = true;
     // Adds reset buttons to Assign Officers: one under the info button clears the crew, one beside the name filter
@@ -433,6 +451,8 @@ public:
     bool forbidden_tech_ship_name           = true;
     bool auto_confirm_alliance_contribution = false;
     bool auto_confirm_reveal_ability        = false;
+    bool ability_button_recovery            = true;
+    bool ability_button_diagnostics         = false;
 
     int  extend_chest_purchase_max = 160;
     bool extend_donation_slider    = true;
@@ -465,6 +485,17 @@ public:
     std::vector<int> notify_banner_types;
   } ui;
 
+  // Battle logs saved as files on this computer. They are downloaded like those for a sync target, but need none.
+  struct LocalExport {
+    bool battlelogs = false;
+    // The newest saved battle logs kept; older ones are deleted as new ones are saved. Zero keeps all of them.
+    int battle_limit = 5000;
+    // The parent of every exported file's subfolder. Blank for `exports` beside the settings file.
+    std::string folder;
+
+    bool operator==(const LocalExport&) const = default;
+  } local_export;
+
   struct Sync {
     // Workers keep this snapshot alive while reading; reloads publish a separate immutable copy.
     [[nodiscard]] static std::shared_ptr<const Sync> Get();
@@ -477,6 +508,12 @@ public:
     // regardless, so a target switched on later gets them at once.
     SyncConfig                              options;
     std::map<std::string, SyncTargetConfig> targets;
+    // A copy for the workers, which write the files.
+    LocalExport local_export;
+
+    // Whether anything needs battle journals, which the mod downloads itself.
+    bool FetchesJournals() const
+    { return options.battlelogs || local_export.battlelogs; }
   };
 
   // [config], named Game because Config is taken: overrides for the game's own server settings.

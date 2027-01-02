@@ -2,8 +2,10 @@
 // mining, queueing, warping, recalling and repairing from the keyboard, dismissing viewers with Escape, opening a
 // target's cargo when it is scanned, inspecting occupied mining nodes, the action queue switch, re-enabling
 // ability buttons whose cooldown ended, and the repair key's stages with [control] repair_speedups.
+// [ui] ability_button_recovery and ability_button_diagnostics control readiness repair and its optional trace.
 
 #include "config.h"
+#include "features/ability_button_logic.h"
 #include "features/features.h"
 #include "features/occupied_node_cycle.h"
 #include "features/repair_stage.h"
@@ -27,8 +29,10 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <map>
 #include <optional>
 #include <ranges>
+#include <set>
 #include <span>
 #include <string>
 #include <utility>
@@ -986,32 +990,88 @@ bool ActionQueueManager_IsQueueUnlocked_Hook(auto original, ActionQueueManager* 
 
 // --- Ability buttons ---
 
-// The game can leave an ability's button disabled after its cooldown ends; this enables it again once the ability is
-// usable. Four checks a second are plenty for a button.
+int64_t                                    ability_observed_fleet = 0;
+std::map<int64_t, ability_buttons::Reason> ability_disabled_reasons;
+std::set<int64_t>                          ability_recovery_logged;
+
+void ResetAbilityButtons()
+{
+  ability_observed_fleet = 0;
+  ability_disabled_reasons.clear();
+  ability_recovery_logged.clear();
+}
+
+// Native checks are authoritative. UI timers may stop at zero or disappear at expiry, never reaching -1 second.
 void AbilityButtonsFrame()
 {
+  const bool recover  = Config::Get().ui.ability_button_recovery;
+  const bool diagnose = Config::Get().ui.ability_button_diagnostics;
+  if (!diagnose)
+    ability_disabled_reasons.clear();
+  if (!recover && !diagnose)
+    return;
   static Throttle throttle(std::chrono::milliseconds(250));
   if (!throttle.Due())
     return;
   auto* controller = FleetBarViewController::NewestPanel();
   auto* fleet      = controller ? controller->fleet() : nullptr;
-  if (!fleet || (std::to_underlying(fleet->CurrentState()) & std::to_underlying(FleetState::CanActivateAbility)) == 0)
+  if (!fleet)
     return;
   auto* manager = ActivatedAbilityManager::Existing();
   auto* panel   = controller->shipActionPanelLocalViewController();
-  if (!manager || !panel || !CanvasController::Shows(panel) || panel->HasShipAnActiveAbilityWithActiveEffect())
+  if (!manager || !panel || !CanvasController::Shows(panel))
     return;
+  const auto fleet_id = fleet->Id();
+  if (fleet_id != ability_observed_fleet) {
+    ability_observed_fleet = fleet_id;
+    ability_disabled_reasons.clear();
+    ability_recovery_logged.clear();
+  }
+  const auto fleet_state   = std::to_underlying(fleet->CurrentState());
+  const bool state_allowed = (fleet_state & std::to_underlying(FleetState::CanActivateAbility)) != 0;
+  const auto active_effect = panel->ReadActiveAbilityEffect();
   // The panel's ability ids and buttons are parallel arrays.
   auto* ids     = panel->abilityIDs();
   auto* buttons = panel->buttons();
   for (const auto [ability_id, button] : std::views::zip(il2cpp::Items(ids), il2cpp::Items(buttons))) {
     auto* context = button ? button->Context() : nullptr;
-    if (!context || !button->isActiveAndEnabled() || context->Interactable())
+    if (!context || !button->isActiveAndEnabled())
       continue;
-    auto* timer = panel->GetRemainingCooldown(ability_id);
-    // TimeSpan is an eight-byte value in 100 ns ticks. Repair at -1 second or below.
-    if (timer && timer->RemainingTime().ticks <= -10'000'000 && manager->CanUseAbility(fleet, ability_id))
+    if (context->Interactable())
+      continue;
+    if (!diagnose && (!state_allowed || !active_effect || *active_effect))
+      continue;
+    auto*                        timer = panel->GetRemainingCooldown(ability_id);
+    const ability_buttons::State state{
+        .fleet_state_allowed    = state_allowed,
+        .active_effect          = active_effect,
+        .native_allowed         = manager->ReadCanUseAbility(fleet, ability_id),
+        .native_cooldown        = manager->ReadInCooldown(fleet, ability_id),
+        .visible_cooldown_ticks = timer ? timer->ReadRemainingTicks() : std::nullopt,
+    };
+    const auto reason = ability_buttons::Evaluate(state);
+    if (reason != ability_buttons::Reason::kReady)
+      ability_recovery_logged.erase(ability_id);
+    if (diagnose) {
+      const auto previous = ability_disabled_reasons.find(ability_id);
+      if (previous == ability_disabled_reasons.end() || previous->second != reason) {
+        ability_disabled_reasons[ability_id] = reason;
+        spdlog::debug("[AbilityButtons] fleet={} ability={} state={} reason='{}' native_allowed={} "
+                      "native_cooldown={} active_effect={} ui_ticks={} recovery={}",
+                      fleet_id, ability_id, fleet_state, ability_buttons::Describe(reason),
+                      state.native_allowed ? (*state.native_allowed ? "true" : "false") : "unknown",
+                      state.native_cooldown ? (*state.native_cooldown ? "true" : "false") : "unknown",
+                      active_effect ? (*active_effect ? "true" : "false") : "unknown",
+                      state.visible_cooldown_ticks ? std::to_string(*state.visible_cooldown_ticks) : "unavailable",
+                      recover);
+      }
+    }
+    if (recover && reason == ability_buttons::Reason::kReady) {
       context->SetInteractable(true);
+      if (ability_recovery_logged.insert(ability_id).second)
+        spdlog::debug("[AbilityButtons] {} ready button fleet={} ability={}",
+                      context->Interactable() ? "Restored" : "Could not restore", fleet_id, ability_id);
+    }
   }
 }
 
@@ -1159,7 +1219,8 @@ void InstallFleetActions()
 
 const Feature kQueueSwitch{"QueueSwitch", &Config::Patches::testpatches, InstallQueueSwitch};
 // Frame work only, installed with the hotkeys it was introduced with.
-const Feature kAbilityButtons{"AbilityButtons", &Config::Patches::hotkeyhooks, nullptr, AbilityButtonsFrame};
+const Feature kAbilityButtons{"AbilityButtons", &Config::Patches::hotkeyhooks, nullptr, AbilityButtonsFrame,
+                              ResetAbilityButtons};
 
 const Feature kOccupiedNodeInspection{"OccupiedNodeInspection", &Config::Patches::hotkeyhooks, nullptr,
                                       OccupiedInspectionFrame};

@@ -1,6 +1,7 @@
 // [sync]: watches the game's server responses and realtime updates, turns them into records on one processing
 // thread (records.cc), and keeps the shared state: records, the game session and the targets. Each target uploads
-// on its own thread (upload.cc); battle journals are fetched on another (battlelogs.cc).
+// on its own thread (upload.cc); battle journals are fetched on another (battlelogs.cc), which also saves them as files
+// (battle_export.cc).
 //
 // TODO: sync has no shutdown. Its threads are detached and run until the process exits, which can interrupt an
 // HTTP request mid-flight. The shared state is leaked so they never see it destroyed.
@@ -11,6 +12,7 @@
 #include "file.h"
 
 #include "game/app.h"
+#include "game/crew_preset_trace.h"
 #include "game/server.h"
 #include "game/ui.h"
 
@@ -152,6 +154,7 @@ namespace
   }
 
   // --- Hooks ---
+  bool sync_trace_http_argument = false;
 
   // The parser and game server classes below are only bound as hook targets, so their receivers stay untyped.
 
@@ -169,8 +172,11 @@ namespace
   void GameServerModelRegistry_ProcessResultInternal_Hook(auto original, void* _this, void* parsing_context,
                                                           ServiceResponse* service_response, MethodInfo* method)
   {
+    if (sync_trace_http_argument && parsing_context)
+      TraceCrewPresetSyncResponse(parsing_context);
     // The hooked method is shared generic code; PlatformModelRegistry passes its own response type.
     if (service_response && service_response->Is<ServiceResponse>()) {
+      TraceCrewPresetParsedResponse(sync_trace_http_argument ? parsing_context : nullptr, service_response);
       for (auto* group : il2cpp::Items(service_response->EntityGroups()))
         HandleEntityGroup(group);
     } else if (service_response) {
@@ -224,6 +230,7 @@ namespace
 
   bool InstallSync()
   {
+    sync_trace_http_argument = crew_trace_binding::RegistryHasReferenceContext();
     il2cpp::HookSet hooks("Sync");
     IL2CPP_STAGE(hooks, GameServerModelRegistry::Method("ProcessResultInternal"),
                  GameServerModelRegistry_ProcessResultInternal_Hook);
@@ -346,7 +353,7 @@ namespace
 // --- Shared state ---
 
 static std::atomic<RecordObserver> record_observer = nullptr;
-void SetRecordObserver(RecordObserver observer)
+void                               SetRecordObserver(RecordObserver observer)
 { record_observer.store(observer); }
 
 SharedState& State()
@@ -357,9 +364,13 @@ SharedState& State()
 
 void Publish(Stream stream, RecordSet records, uint64_t generation, Update mode)
 {
+  // A server readback can confirm a preset even if the canonical record is unchanged.
+  if (stream == Stream::kSlots && generation == SessionGeneration() && WebsiteCrewSavePending())
+    for (const auto& [key, record] : records)
+      ObserveWebsiteCrewSavedSlot(record.dump(), generation);
   const auto observer = record_observer.load();
   const auto observed = observer ? records : RecordSet{};
-  auto& state = State();
+  auto&      state    = State();
   {
     std::scoped_lock lock(state.mutex);
     if (generation != state.records.Generation() || !state.records.Apply(stream, std::move(records), mode))
@@ -367,7 +378,8 @@ void Publish(Stream stream, RecordSet records, uint64_t generation, Update mode)
   }
   // Wakes the upload threads only when a stream actually changed.
   state.ready.notify_all();
-  if (observer) observer(stream, observed, generation);
+  if (observer)
+    observer(stream, observed, generation);
 }
 
 bool HasBattle(uint64_t id, uint64_t generation)
@@ -457,8 +469,9 @@ void FollowSettings()
   const auto                                 config = Config::Sync::Get();
   if (applied == config)
     return;
-  auto& state   = State();
-  bool  requeue = false;
+  auto& state = State();
+  // Files that are now to be saved can be of battles already listed this session.
+  bool requeue = config->local_export.battlelogs && (!applied || config->local_export != applied->local_export);
   {
     std::scoped_lock lock(state.mutex);
     // Dropping the registry's reference ends the target's thread after its current request (see UploadTarget).

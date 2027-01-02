@@ -17,6 +17,7 @@
     "hud_buttons": "HUD Buttons",
     "fleet_labels": "Fleet Labels",
     "loading_screens": "Loading Screens",
+    "exports": "Exports",
     "advanced_configuration": "Advanced & Configuration",
     "camera_shortcuts": "Camera Shortcuts",
     "chat_shortcuts": "Chat Shortcuts",
@@ -145,6 +146,10 @@
       "new_cosmetics_first": {
         "label": "New cosmetics first",
         "help": "List new avatars, frames and player titles first on the avatar selection screen."
+      },
+      "sort_faction_reputation": {
+        "label": "Sort faction reputation",
+        "help": "List Federation, Klingon and Romulan first in the faction store's reputation popup, then factions still in progress, then completed ones by name."
       },
       "auto_confirm_instant_warp": {
         "label": "Instant warp auto-confirm",
@@ -324,6 +329,10 @@
         "label": "Artifact Gallery search",
         "help": "Add a search box and a Hide max filter to the Artifact Gallery."
       },
+      "artifact_hide_max_default_on": {
+        "label": "Artifact Hide max on by default",
+        "help": "Start each session with the Artifact Gallery's Hide max checkbox ticked."
+      },
       "battlelog_search": {
         "label": "Battle log search",
         "help": "Add a search box to the Inbox's battle reports."
@@ -344,9 +353,17 @@
         "label": "Can build filter",
         "help": "Add a Can build checkbox that hides hulls without all their blueprints."
       },
+      "ship_can_build_default_on": {
+        "label": "Can build on by default",
+        "help": "Start each session with ship construction's Can build checkbox ticked."
+      },
       "officer_hide_max": {
         "label": "Officers Hide max filter",
         "help": "Add a Hide max checkbox that hides fully upgraded officers on the Officers screen."
+      },
+      "officer_hide_max_default_on": {
+        "label": "Officers Hide max on by default",
+        "help": "Start each session with the Officers screen's Hide max checkbox ticked."
       },
       "tech_search": {
         "label": "Forbidden and Chaos Tech search",
@@ -500,6 +517,10 @@
         "label": "Planet backdrop scale",
         "help": "Scale of the system planet backdrop."
       },
+      "plain_system_background": {
+        "label": "Plain system background",
+        "help": "Replace the stars and nebulas behind a system with black and a large, faint mod logo."
+      },
       "use_haven_winter_theme": {
         "label": "Haven winter theme",
         "help": "Cover the Haven in snow, with frozen water, Christmas trees and falling snowflakes."
@@ -595,6 +616,24 @@
       "alert_private_message": {
         "label": "Private message sound",
         "help": "The sound played for a new private message from a player you have not muted."
+      }
+    },
+    "local_export": {
+      "battlelogs": {
+        "label": "Save battle logs",
+        "help": "Save every new battle as a file on this computer, for battle log viewers and your own tools. Each battle is downloaded from the game server once. This does not need a sync target."
+      },
+      "battle_limit": {
+        "label": "Battle logs to keep",
+        "help": "How many battle logs to keep. Once there are more, each new battle deletes the oldest, two at most. Only battle logs this export saved are counted or deleted, never others in the folder. Zero keeps all of them.",
+        "zero": "No limit"
+      },
+      "folder": {
+        "label": "Export folder",
+        "help": "The parent folder for everything the mod exports. The mod creates subfolders in it, such as one for the battle logs of each account. Clear the box to go back to the default. Files already saved are not moved.",
+        "not_full": "Enter the full path of a folder.",
+        "no_drive": "There is no such drive.",
+        "is_file": "That path is a file, not a folder."
       }
     }
   },
@@ -1048,6 +1087,21 @@
     }
   },
   "info": {
+    "save_now": {
+      "label": "Save now",
+      "help": "Write this session's changes to the settings file once, including those made with shortcuts. Later changes are only saved if Save changes to TOML is on.",
+      "unsaved": "Unsaved changes: {{count}}",
+      "saved": "All changes saved"
+    },
+    "saved_battle_logs": {
+      "label": "Saved battle logs",
+      "help": "How many battle logs are saved, and the space and days of battles the limit amounts to. Both are estimates from the ones saved so far.",
+      "open": "OPEN",
+      "unlimited": "{{count}} saved, {{size}}",
+      "limited": "{{count}} of {{limit}} (about {{size}})",
+      "limited_days": "{{count}} of {{limit}} (about {{size}}, {{days}} days)",
+      "failing": "Could not save. Check the folder."
+    },
     "settings_file": {
       "label": "Settings file",
       "help": "Where the mod reads its settings."
@@ -1123,6 +1177,9 @@
   },
   "screens": {
     "search": "Search",
+    "searching": "Searching...",
+    "agent_cancel": "Cancel",
+    "agent_observations": "Observations",
     "hide_max": "Hide max",
     "can_build": "Can build",
     "equipped_on": "Equipped on: {{ship}}",

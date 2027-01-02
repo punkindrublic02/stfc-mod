@@ -35,6 +35,10 @@ struct Officer : il2cpp::Object {
   OfficerSpec* Spec()
   { return Get<"Spec", OfficerSpec*>(); }
 
+  int32_t Level()
+  { return Get<"Level", int32_t>(); }
+  int32_t CurrentRank()
+  { return Get<"CurrentRank", int32_t>(); }
   // At the officer's highest rank and level.
   bool IsMaxed()
   { return Call<"IsMaxed", bool>(); }
@@ -175,10 +179,10 @@ struct DynamicSpriteDatabase : il2cpp::Object {
   static std::vector<DynamicSpriteDatabase*> All()
   {
     std::vector<DynamicSpriteDatabase*> all;
-    auto* databases = Class::Field<"_staticDB", il2cpp::Object*>();
-    auto* entries   = databases ? databases->Field<"_entries", il2cpp::Array<Entry>*>() : nullptr;
-    const auto used = databases ? databases->Field<"_count", int32_t>() : 0;
-    const auto items = il2cpp::Items(entries);
+    auto*                               databases = Class::Field<"_staticDB", il2cpp::Object*>();
+    auto*      entries = databases ? databases->Field<"_entries", il2cpp::Array<Entry>*>() : nullptr;
+    const auto used    = databases ? databases->Field<"_count", int32_t>() : 0;
+    const auto items   = il2cpp::Items(entries);
     for (const auto& entry : items.first(std::min(items.size(), static_cast<size_t>(std::max(used, 0)))))
       if (entry.hash_code >= 0 && entry.value)
         all.push_back(entry.value);

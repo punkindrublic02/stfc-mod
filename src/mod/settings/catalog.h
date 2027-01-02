@@ -8,6 +8,7 @@
 #include "shortcuts.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <span>
 #include <string>
 #include <string_view>
@@ -64,6 +65,8 @@ struct Text {
   std::string_view blank;
   // The text is the path of an image, which the text box can also pick with the system's file dialog.
   bool image = false;
+  // The text a blank setting stands for, shown in its place, in the text box too. Null when there is none.
+  std::string (*fallback)() = nullptr;
 };
 
 // One name of a setting that lists some of a fixed set of names, shown as its own on/off row.
@@ -85,6 +88,19 @@ struct Info {
   std::string (*text)();
 };
 
+// A button beside a text, such as the one that saves the settings.
+struct Button {
+  std::string_view label;
+  std::string (*text)();
+  // Whether there is anything for it to do.
+  bool (*ready)();
+  // False when the settings file could not be changed.
+  bool (*press)();
+};
+
+// Opens a folder in the system's file browser. Set by features/settings.cc; null in tests.
+inline void (*open_folder)(const std::filesystem::path& folder) = nullptr;
+
 struct Page {
   // Also the page's title; unique among pages.
   std::string_view title;
@@ -94,14 +110,16 @@ struct Page {
 
 struct Row {
   std::string_view page;
-  // The TOML setting; empty for Info rows.
-  std::string_view                                                 section, key;
-  std::string_view                                                 label, help;
-  Timing                                                           timing = Timing::kLive;
-  std::variant<Toggle, Number, Choice, Text, ListItem, Keys, Info> control;
+  // The TOML setting; empty for Info and Button rows.
+  std::string_view                                                         section, key;
+  std::string_view                                                         label, help;
+  Timing                                                                   timing = Timing::kLive;
+  std::variant<Toggle, Number, Choice, Text, ListItem, Keys, Info, Button> control;
+  // The setting only takes effect with [control] enable_experimental on.
+  bool experimental = false;
 
   // Unique among rows: "mod.graphics.zoom", "mod.ui.disabled_banner_types.Victory" for one name of a list, or
-  // "mod.info.<label>" for Info rows.
+  // "mod.info.<label>" for Info and Button rows.
   std::string Id() const;
   // The translated label, marked when the change waits for a restart.
   std::string DisplayLabel() const;
@@ -125,12 +143,18 @@ bool        ToggleValue(const Row& row);
 double      NumberValue(const Row& row);
 int         ChoiceValue(const Row& row);
 std::string TextValue(const Row& row);
+// The text as the text box starts with it, and as the row shows it: what a blank setting stands for, if anything.
+std::string TypedText(const Row& row);
+std::string ShownText(const Row& row);
 // A shortcut's keys: "CTRL-G | F8", "None", or "Off" while its group of shortcuts is.
 std::string KeysText(const Row& row);
 // Why a shortcut cannot be changed, as its group of shortcuts is off; empty when it can.
 std::string_view KeysOff(const Row& row);
 // Why no shortcut works at the moment; empty when they do.
 std::string_view ShortcutsOff();
+
+// How many changes are not in the settings file: "Unsaved changes: 3", or "All changes saved".
+std::string UnsavedText();
 
 // Changes a row's setting as the player asked, saving it when [control] save_settings is on. False, with nothing
 // changed, when the settings file cannot take the value. Game thread.
@@ -143,7 +167,8 @@ bool SetText(const Row& row, std::string_view text);
 // No chords leaves the shortcut without keys.
 bool SetKeys(const Row& row, const std::vector<KeyChord>& chords);
 
-// Whether the row has the mod's default, and puts it back as a change the player asked for. Info rows have none.
+// Whether the row has the mod's default, and puts it back as a change the player asked for. Info and Button rows have
+// none.
 bool IsDefault(const Row& row);
 bool ResetRow(const Row& row);
 // What the row's help shows: what the setting does, its default, when a change takes effect and its TOML name.

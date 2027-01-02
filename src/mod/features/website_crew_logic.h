@@ -21,6 +21,41 @@ struct Request {
   std::vector<int64_t> officers;
 };
 
+// Require a change in the saved slot, not just a matching pre-existing preset.
+inline bool MatchesPreset(const Request& request, const std::string& name, const std::vector<int64_t>& ids)
+{
+  if (request.name != name || ids.size() < request.officers.size())
+    return false;
+  for (size_t i = 0; i < ids.size(); ++i)
+    if (ids[i] != (i < request.officers.size() ? request.officers[i] : 0))
+      return false;
+  return true;
+}
+
+inline bool MatchesNativeSave(const Request& request, int64_t slot, const nlohmann::json& body)
+{
+  try {
+    return body.at("slot_id") == slot && body.at("order") == 0
+           && MatchesPreset(request, body.at("name").get<std::string>(),
+                            body.at("officer_ids").get<std::vector<int64_t>>());
+  } catch (const nlohmann::json::exception&) {
+    return false;
+  }
+}
+inline bool MatchesServerSlot(const Request& request, int64_t slot, const nlohmann::json& record)
+{
+  try {
+    if (!record.is_object() || record.at("sid") != slot || record.at("slot_type") != 2)
+      return false;
+    const auto& params = record.at("params");
+    return params.at("order") == 0
+           && MatchesPreset(request, params.at("name").get<std::string>(),
+                            params.at("officer_ids").get<std::vector<int64_t>>());
+  } catch (const nlohmann::json::exception&) {
+    return false;
+  }
+}
+
 inline std::optional<Request> Parse(const nlohmann::json& value, const std::string& player, int64_t now)
 {
   try {

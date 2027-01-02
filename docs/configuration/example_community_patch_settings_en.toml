@@ -132,6 +132,14 @@ hotkeys_extended = true
 queue_enabled = true
 hostile_queue_t_click = true
 website_crews = false
+# Read-only in-game local AI/MCP search, using website_sync_target and its personal token.
+game_search = true
+# Automatically collect already-earned daily/event rewards and free pass lanes, one request at a time.
+# Never joins events, spends currency, buys offers, unlocks paid lanes, or claims shop gifts.
+# Respects daily_bulk_claim_factions. A rejection or 30-second timeout pauses claims until toggled off/on.
+auto_claim_free_rewards = false
+# Opt-in trace of native officer preset save HTTP only; credential header values are redacted.
+crew_preset_trace = false
 website_sync_target = "alliance"
 
 # If you prefer to use Scopely's hotkeys set this to true
@@ -169,6 +177,8 @@ save_settings = false
 
 # Frame-rate scaling factor
 fr_scale = 2.0
+# Replace system scenery with black and a faint mod logo; planets, grid and orbits stay.
+plain_system_background = false
 
 # Show the remaining Mirror Space time.
 mirror_space_timer = false
@@ -360,10 +370,14 @@ cosmeticsorthooks = true
 
 # Enable per-faction bulk claiming for Daily Goals
 dailyfactionbulkclaimhooks = true
+# Observe native auto-claim confirmations (the control toggle above remains opt-in).
+autoclaimhooks = true
 doubleclickassignshiphooks = true
 
 # Enable searching owned exocomps by name.
 exocompsearchhooks = true
+# Sort the faction store's reputation popup without changing its underlying data.
+factionreputationhooks = true
 forbiddentechconfirmhooks = true
 
 # Enable the equipped ship name in Forbidden Tech details. Requires mod 1.1.10 or newer.
@@ -872,6 +886,12 @@ auto_confirm_instant_warp = "none"
 # Skip the Excelsior Decloaking Deflector confirmation popup.
 auto_confirm_reveal_ability = false
 
+# Re-enable disabled ship ability buttons only when native permission and cooldown checks allow use.
+# Does not activate abilities, reset cooldowns, or bypass active effects or fleet-state restrictions.
+ability_button_recovery = true
+# Log changes in disabled-button reasons for the selected ship (including Wave Defense).
+ability_button_diagnostics = false
+
 # Comma-separated ship hull names for which the instant-warp popup is always shown, overriding all automatic actions
 instant_warp_always_ask = ""
 
@@ -1002,6 +1022,8 @@ hud_q_trials = "auto"
 
 # Add search and Hide max filtering to the Artifact Gallery.
 artifact_search = true
+# Initial filter state each session. Later clicks keep the user's choice.
+artifact_hide_max_default_on = false
 
 # Add a search box to filter the Inbox's battle reports by player, alliance, NPC and ship names.
 battlelog_search = true
@@ -1033,6 +1055,7 @@ officer_grey_unavailable = true
 
 # Add a Hide max checkbox to the Officers screen that hides officers at their highest rank and level.
 officer_hide_max = true
+officer_hide_max_default_on = false
 
 # Add a search box to filter Officer Presets by preset, synergy group and officer names.
 officer_preset_search = true
@@ -1054,6 +1077,7 @@ orbit_galaxy_shortcut = false
 
 # Add a Can build checkbox to hide ship hulls without all required blueprints.
 ship_can_build = true
+ship_can_build_default_on = false
 
 # Show equipped Forbidden Tech on the left and Chaos Tech on the right of each Swap Ship tile.
 show_ship_tech_indicators = true
@@ -1063,6 +1087,8 @@ show_ship_tech_indicator_backgrounds = false
 
 # Add a search box to filter store offers by name.
 store_search = true
+# FKR factions first, then incomplete factions, then completed ones by name.
+sort_faction_reputation = true
 
 # Add a search box to filter Forbidden Tech and Chaos Tech by name.
 tech_search = true
@@ -1275,6 +1301,13 @@ url = "https://spocks.club/sync/ingress/"
 
 [desktop]
 enabled = false
+
+# Optional local battle files; independent of website sync targets.
+# Blank folder uses exports beside this settings file. Zero limit keeps every battle.
+[local_export]
+battlelogs = false
+battle_limit = 5000
+folder = ""
 
 [python]
 bridge_enabled = false

@@ -12,6 +12,11 @@
 
 struct ButtonAndTextOptionWidget;
 struct NavigationZoom;
+struct Il2CppString;
+namespace il2cpp
+{
+template <typename T> struct List;
+}
 enum class NodeDepth : int32_t;
 
 // What mod.cc installs. Only the [patches] groups decide what is installed, so a clash with another mod or a game
@@ -63,7 +68,21 @@ extern const Feature kQueueAddressGuard;
 extern const Feature kHostileQueueSelection;
 
 // website_crews.cc
-extern const Feature kWebsiteCrews;
+extern const Feature       kWebsiteCrews;
+std::optional<std::string> WebsiteApiBase(const std::string& url);
+
+// game_search.cc
+extern const Feature kGameSearch;
+
+// crew_preset_trace.cc
+extern const Feature kCrewPresetTrace;
+void                 TraceCrewPresetSyncResponse(void* response);
+void TraceCrewPresetNativeSave(Il2CppString* name, int32_t order, int64_t slot, il2cpp::List<int64_t>* officers);
+bool WebsiteCrewSavePending();
+void ObserveWebsiteCrewSavedSlot(const std::string& record, uint64_t generation);
+void ObserveWebsiteCrewGameError(const std::string& request_body, int32_t code, const std::string& type);
+struct ServiceResponse;
+void TraceCrewPresetParsedResponse(void* context, ServiceResponse* response);
 
 // personal.cc
 extern const Feature kPersonalCompanion;
@@ -207,6 +226,11 @@ extern const Feature kLoadingTips;
 // missions.cc
 extern const Feature kMissionHud;
 extern const Feature kDailyClaimFilter;
+struct DailyGoal;
+bool DailyRewardAllowed(DailyGoal* daily);
+
+// auto_claim.cc
+extern const Feature kAutoClaim;
 
 // officers.cc
 extern const Feature kOfficerSort;
@@ -264,12 +288,16 @@ extern const Feature kGiftsAutoOpen;
 extern const Feature kShopLimits;
 extern const Feature kSkipRevealSequence;
 extern const Feature kArtifactExchange;
+extern const Feature kFactionReputation;
 // The primary action presses the speedup popup's one-click button. True when the key must not reach the game.
 bool SpeedupShortcuts();
 // The id of the job the shown speedup popup is for, when it has its one-click button.
 std::optional<int32_t> SpeedupPopupJob();
 // Presses the speedup popup's one-click button, which spends the speedups the game picks. True when pressed.
 bool PressOneClickSpeedup();
+
+// system_background.cc
+extern const Feature kPlainSystemBackground;
 
 // toasts.cc
 extern const Feature kToasts;

@@ -54,6 +54,16 @@ struct MiningNodeData : il2cpp::Object {
 
   il2cpp::List<MiningSlotData*>* MiningSlots()
   { return Get<"MiningSlots", il2cpp::List<MiningSlotData*>*>(); }
+  NodeAddress* Address()
+  { return Get<"NodeAddress", NodeAddress*>(); }
+};
+
+struct MiningService : il2cpp::Object {
+  using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Services", "MiningService">;
+  il2cpp::Array<MiningNodeData*>* CachedNodes()
+  { return Field<"_nodeCache", il2cpp::Array<MiningNodeData*>*>(); }
+  auto CachedSystem()
+  { return TryCall<"get_CurrentCachedSystemId", int64_t>(); }
 };
 
 struct MiningManager : MonoSingleton<MiningManager> {
@@ -62,4 +72,10 @@ struct MiningManager : MonoSingleton<MiningManager> {
   // Null when the node is not in the client's cache.
   MiningNodeData* GetCachedNodeData(int64_t nodeId)
   { return Call<"GetCachedNodeData", MiningNodeData*>(nodeId); }
+  struct CachedService {
+    MiningService* service;
+  };
+  // Read only an already-created service; observing miners must not fetch nodes or open systems.
+  MiningService* CachedServiceInstance()
+  { return Field<"_miningServiceCache", CachedService>().service; }
 };

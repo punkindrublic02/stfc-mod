@@ -30,6 +30,22 @@ struct RecallButtonPlacement {
   static constexpr float height = 40.0f;
 };
 
+inline std::optional<float> HealthBarsLift(float tile_top, float bars_bottom)
+{
+  const float lift = tile_top + 6.0f - bars_bottom;
+  return std::isfinite(lift) ? std::optional(std::max(0.0f, lift)) : std::nullopt;
+}
+
+inline std::optional<RecallButtonPlacement> PlaceRecallOnTile(float center_x, float bottom_y, float tile_width,
+                                                              float unit_x, float unit_y, float floor_y)
+{
+  if (!std::isfinite(center_x) || !std::isfinite(bottom_y) || !std::isfinite(tile_width) || !std::isfinite(unit_x)
+      || !std::isfinite(unit_y) || !std::isfinite(floor_y) || unit_x <= 0 || unit_y <= 0 || tile_width <= 0)
+    return std::nullopt;
+  return RecallButtonPlacement{center_x, std::max(bottom_y - 24.0f * unit_y, floor_y),
+                               std::clamp(tile_width / unit_x - 4.0f, 64.0f, 100.0f)};
+}
+
 inline std::optional<RecallButtonPlacement> PlaceRecallButton(float left, float bottom, float right, float top, float x,
                                                               float y, float tile_width)
 {

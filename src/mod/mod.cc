@@ -131,6 +131,8 @@ constexpr const Feature* kFeatures[] = {
     &kActionQueueRecovery,
     &kHostileQueueSelection,
     &kWebsiteCrews,
+    &kGameSearch,
+    &kCrewPresetTrace,
     &kPersonalCompanion,
     &kPersonalPrivateChat,
     &kPersonalShipObservation,
@@ -200,6 +202,8 @@ constexpr const Feature* kFeatures[] = {
     // missions.cc
     &kMissionHud,
     &kDailyClaimFilter,
+    // auto_claim.cc
+    &kAutoClaim,
     // officers.cc
     &kOfficerSort,
     &kLowerDecks,
@@ -228,10 +232,13 @@ constexpr const Feature* kFeatures[] = {
     &kShopLimits,
     &kSkipRevealSequence,
     &kArtifactExchange,
+    &kFactionReputation,
     // station.cc
     &kDockLetters,
     // streamer.cc
     &kStreamerMode,
+    // system_background.cc
+    &kPlainSystemBackground,
     // toasts.cc
     &kToasts,
     // ui_scale.cc

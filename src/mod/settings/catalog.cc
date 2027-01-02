@@ -5,6 +5,7 @@
 
 #include "file.h"
 #include "settings/shortcut_editing.h"
+#include "sync/battle_files.h"
 #include "text.h"
 #include "translations.h"
 
@@ -58,12 +59,14 @@ namespace
   constexpr double LowestNumber(double slider_min)
   { return slider_min > 0.0 ? std::numeric_limits<double>::min() : slider_min; }
 
-  // The row with its slider reading Off at zero.
-  Row OffAtZero(Row row)
+  // The row with its slider reading `name` at zero.
+  Row NamedZero(Row row, std::string_view name)
   {
-    std::get<Number>(row.control).zero = "Off";
+    std::get<Number>(row.control).zero = name;
     return row;
   }
+  Row OffAtZero(Row row)
+  { return NamedZero(std::move(row), "Off"); }
 
   // The row with its typed values kept between `minimum` and `maximum`.
   Row Limited(Row row, double minimum, double maximum = kAnyNumber)
@@ -151,6 +154,74 @@ namespace
     if (type == ".png" || type == ".jpg" || type == ".jpeg")
       return {};
     return std::string(Translate("Choose a PNG or JPEG image."));
+  }
+
+  // --- Saved battle logs ---
+
+  std::string RefuseFolder(std::string_view text)
+  {
+    text = StripAsciiWhitespace(text);
+    if (text.empty())
+      return {};
+    const auto      path = File::FromUtf8(text);
+    std::error_code error;
+    if (!path.is_absolute())
+      return std::string(Translate("Enter the full path of a folder."));
+    if (!std::filesystem::exists(path.root_path(), error))
+      return std::string(Translate("There is no such drive."));
+    if (std::filesystem::exists(path, error) && !std::filesystem::is_directory(path, error))
+      return std::string(Translate("That path is a file, not a folder."));
+    return {};
+  }
+
+  std::string DefaultExportFolder()
+  {
+    std::error_code error;
+    const auto      path = std::filesystem::absolute(File::Path(data_sync::kExportFolder), error).u8string();
+    return {reinterpret_cast<const char*>(path.data()), path.size()};
+  }
+
+  // "0.9 GB", "35 MB".
+  std::string SizeText(uint64_t bytes)
+  {
+    const auto megabytes = static_cast<double>(bytes) / 1e6;
+    return megabytes >= 1000.0 ? std::format("{:.1f} GB", megabytes / 1000.0) : std::format("{:.0f} MB", megabytes);
+  }
+
+  // How many are saved and what the limit amounts to, which follows the slider as it moves.
+  std::string SavedBattlesText()
+  {
+    const auto saved = data_sync::SavedBattleFiles();
+    const auto limit = static_cast<uint64_t>(Config::Get().local_export.battle_limit);
+    if (saved.failing)
+      return std::string(Translate("Could not save. Check the folder."));
+    if (limit == 0)
+      return Translate("{{count}} saved, {{size}}",
+                       {{"count", std::to_string(saved.count)}, {"size", SizeText(saved.bytes)}});
+    const auto days = std::floor(data_sync::EstimatedDays(saved, limit));
+    const auto room = SizeText(data_sync::EstimatedBytes(saved, limit));
+    if (days < 2.0)
+      return Translate("{{count}} of {{limit}} (about {{size}})",
+                       {{"count", std::to_string(saved.count)}, {"limit", std::to_string(limit)}, {"size", room}});
+    return Translate("{{count}} of {{limit}} (about {{size}}, {{days}} days)", {{"count", std::to_string(saved.count)},
+                                                                                {"limit", std::to_string(limit)},
+                                                                                {"size", room},
+                                                                                {"days", std::format("{:.0f}", days)}});
+  }
+
+  // The folder can be missing until the first battle is saved.
+  bool HasSavedBattles()
+  {
+    std::error_code error;
+    const auto      folder = data_sync::SavedBattleFiles().folder;
+    return open_folder && !folder.empty() && std::filesystem::is_directory(folder, error);
+  }
+
+  bool OpenSavedBattles()
+  {
+    std::error_code error;
+    open_folder(std::filesystem::absolute(data_sync::SavedBattleFiles().folder, error));
+    return true;
   }
 
   int BannerState(std::string_view name)
@@ -249,6 +320,7 @@ namespace
   constexpr std::string_view kHud      = "HUD Buttons";
   constexpr std::string_view kLabels   = "Fleet Labels";
   constexpr std::string_view kLoading  = "Loading Screens";
+  constexpr std::string_view kExports  = "Exports";
   constexpr std::string_view kAdvanced = "Advanced & Configuration";
 
   // Followed by a page below Shortcuts for each group of them.
@@ -260,7 +332,8 @@ namespace
 #if _WIN32 || __APPLE__
       {kNotify, kNotifications},
 #endif
-      {kHud, kRootTitle},        {kLabels, kRootTitle},   {kLoading, kRootTitle},   {kAdvanced, kRootTitle},
+      {kHud, kRootTitle},        {kLabels, kRootTitle},   {kLoading, kRootTitle},   {kExports, kRootTitle},
+      {kAdvanced, kRootTitle},
   };
 
   // --- Choices ---
@@ -285,6 +358,14 @@ namespace
     std::vector<Row> rows{
         TOGGLE(kRootTitle, control, save_settings, "Save changes to TOML", kLive,
                "Write the changes made here to the settings file. When off, changes last for this session."),
+        Row{kRootTitle,
+            {},
+            {},
+            "Save now",
+            "Write this session's changes to the settings file once, including those made with shortcuts. "
+            "Later changes are only saved if Save changes to TOML is on.",
+            Timing::kLive,
+            Button{"SAVE", UnsavedText, [] { return Config::UnsavedChanges() != 0; }, Config::SaveChanges}},
 
         // Controls
         TOGGLE(kControls, control, hotkeys_enabled, "Enable mod shortcuts", kLive,
@@ -371,6 +452,8 @@ namespace
                "Scale of the ship and officer viewers."),
         NUMBER(kInterface, graphics, fr_scale, "Planet backdrop scale", kRestart, "x", 0.5f, 4.0f, 0.1f,
                "Scale of the system planet backdrop."),
+        TOGGLE(kInterface, graphics, plain_system_background, "Plain system background", kLive,
+               "Replace the stars and nebulas behind a system with black and a large, faint mod logo."),
         TOGGLE(kInterface, graphics, use_haven_winter_theme, "Haven winter theme", kLive,
                "Cover the Haven in snow, with frozen water, Christmas trees and falling snowflakes."),
 #if _WIN32
@@ -390,6 +473,9 @@ namespace
                "Allow the shortcut that focuses the search box on supported screens."),
         TOGGLE(kInterface, ui, new_cosmetics_first, "New cosmetics first", kReopen,
                "List new avatars, frames and player titles first on the avatar selection screen."),
+        TOGGLE(kInterface, ui, sort_faction_reputation, "Sort faction reputation", kReopen,
+               "List Federation, Klingon and Romulan first in the faction store's reputation popup, then factions "
+               "still in progress, then completed ones by name."),
 
         // Map & Travel
         TOGGLE(kTravel, graphics, galactic_anomaly_timer, "Galactic Anomaly timer", kLive,
@@ -510,6 +596,8 @@ namespace
         // Search & Filters
         TOGGLE(kSearch, ui, artifact_search, "Artifact Gallery search", kReopen,
                "Add a search box and a Hide max filter to the Artifact Gallery."),
+        TOGGLE(kSearch, ui, artifact_hide_max_default_on, "Artifact Hide max on by default", kReopen,
+               "Start each session with the Artifact Gallery's Hide max checkbox ticked."),
         TOGGLE(kSearch, ui, battlelog_search, "Battle log search", kReopen,
                "Add a search box to the Inbox's battle reports."),
         TOGGLE(kSearch, ui, officer_preset_search, "Officer Presets search", kReopen,
@@ -518,8 +606,12 @@ namespace
         TOGGLE(kSearch, ui, store_search, "Store search", kReopen, "Add a search box to the stores."),
         TOGGLE(kSearch, ui, ship_can_build, "Can build filter", kReopen,
                "Add a Can build checkbox that hides hulls without all their blueprints."),
+        TOGGLE(kSearch, ui, ship_can_build_default_on, "Can build on by default", kReopen,
+               "Start each session with ship construction's Can build checkbox ticked."),
         TOGGLE(kSearch, ui, officer_hide_max, "Officers Hide max filter", kReopen,
                "Add a Hide max checkbox that hides fully upgraded officers on the Officers screen."),
+        TOGGLE(kSearch, ui, officer_hide_max_default_on, "Officers Hide max on by default", kReopen,
+               "Start each session with the Officers screen's Hide max checkbox ticked."),
         TOGGLE(kSearch, ui, tech_search, "Forbidden and Chaos Tech search", kReopen,
                "Add a search box to Forbidden Tech and Chaos Tech."),
 
@@ -611,6 +703,33 @@ namespace
         NUMBER(kLoading, graphics, loader_logo_scale, "Loading logo scale", kRestart, "x", 0.25f, 3.0f, 0.05f,
                "Size of the logo on the loading screen."),
 
+        // Exports
+        TOGGLE(kExports, local_export, battlelogs, "Save battle logs", kLive,
+               "Save every new battle as a file on this computer, for battle log viewers and your own tools. Each "
+               "battle is downloaded from the game server once. This does not need a sync target."),
+        NamedZero(NUMBER(kExports, local_export, battle_limit, "Battle logs to keep", kLive, "", 0.0f, 20000.0f, 500.0f,
+                         "How many battle logs to keep. Once there are more, each new battle deletes the oldest, two "
+                         "at most. Only battle logs this export saved are counted or deleted, never others in the "
+                         "folder. Zero keeps all of them."),
+                  "No limit"),
+        Row{kExports, "local_export", "folder", "Export folder",
+            "The parent folder for everything the mod exports. The mod creates subfolders in it, such as one for the "
+            "battle logs of each account. Clear the box to go back to the default. Files already saved are not moved.",
+            Timing::kLive,
+            Text{RefuseFolder,
+                 [](Config& to, const Config& from) { to.local_export.folder = from.local_export.folder; },
+                 {},
+                 false,
+                 DefaultExportFolder}},
+        Row{kExports,
+            {},
+            {},
+            "Saved battle logs",
+            "How many battle logs are saved, and the space and days of battles the limit amounts to. Both are "
+            "estimates from the ones saved so far.",
+            Timing::kLive,
+            Button{"OPEN", SavedBattlesText, HasSavedBattles, OpenSavedBattles}},
+
         // Advanced & Configuration
         Row{kAdvanced, {}, {}, "Settings file", "Where the mod reads its settings.", Timing::kLive, Info{ConfigPath}},
         Row{kAdvanced,
@@ -640,13 +759,6 @@ namespace
 #undef CHOICE
 #undef MOD_FIELD
 
-  // The value as TOML stores it: a float setting keeps the shortest text that reads back as the same float.
-  double FloatPrecision(double value)
-  {
-    char       text[32];
-    const auto result = std::to_chars(text, text + sizeof(text), static_cast<float>(value));
-    return std::strtod(std::string(text, result.ptr).c_str(), nullptr);
-  }
 } // namespace
 
 std::span<const Page> Pages()
@@ -692,7 +804,7 @@ const Row* FindRow(std::string_view id)
 
 bool RowMatches(const Row& row, std::string_view query)
 {
-  return !row.section.empty()
+  return (!row.section.empty() || std::holds_alternative<Button>(row.control))
          && SearchMatches(std::format("{} {} {}.{} {} {} {} {} {}", row.label, row.page, row.section, row.key, row.help,
                                       KeysText(row), Translate(row.label), Translate(row.page), Translate(row.help)),
                           query);
@@ -731,6 +843,20 @@ int ChoiceValue(const Row& row)
 
 std::string TextValue(const Row& row)
 { return Config::SettingText(row.section, row.key); }
+
+std::string TypedText(const Row& row)
+{
+  const auto* text  = std::get_if<Text>(&row.control);
+  auto        value = TextValue(row);
+  return value.empty() && text && text->fallback ? text->fallback() : value;
+}
+
+std::string ShownText(const Row& row)
+{
+  const auto* text  = std::get_if<Text>(&row.control);
+  auto        value = TypedText(row);
+  return value.empty() && text ? std::string(Translate(text->blank)) : value;
+}
 
 std::string KeysText(const Row& row)
 {
@@ -785,6 +911,9 @@ bool SetText(const Row& row, std::string_view text)
 {
   const auto* control = std::get_if<Text>(&row.control);
   text                = StripAsciiWhitespace(text);
+  // The default stays blank in the settings file, so it follows the game to another folder.
+  if (control && control->fallback && text == control->fallback())
+    text = {};
   return control && control->refuse(text).empty() && SetParsedText(row, std::string(text), control->copy);
 }
 
@@ -871,8 +1000,11 @@ namespace
       return std::string(Translate(choice->labels.at(choice->read(config))));
     if (const auto* keys = std::get_if<Keys>(&row.control))
       return Shortcut::ChordsText(DefaultKeys(*keys));
-    const auto text = DefaultSettingText(row);
-    return text.empty() ? std::string(Translate(std::get<Text>(row.control).blank)) : text;
+    const auto& control = std::get<Text>(row.control);
+    const auto  text    = DefaultSettingText(row);
+    if (!text.empty())
+      return text;
+    return control.fallback ? control.fallback() : std::string(Translate(control.blank));
   }
 } // namespace
 
@@ -907,6 +1039,13 @@ bool ResetRow(const Row& row)
   if (const auto* keys = std::get_if<Keys>(&row.control))
     return SetKeys(row, DefaultKeys(*keys));
   return SetText(row, DefaultSettingText(row));
+}
+
+std::string UnsavedText()
+{
+  const auto count = Config::UnsavedChanges();
+  return count == 0 ? std::string(Translate("All changes saved"))
+                    : Translate("Unsaved changes: {{count}}", {{"count", std::to_string(count)}});
 }
 
 std::string RowDetails(const Row& row)

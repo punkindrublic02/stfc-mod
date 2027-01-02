@@ -10,6 +10,15 @@ namespace fleet_opc_binding
 struct Timer : unity::Behaviour {
   using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Client.UI", "TimerWidget">;
 };
+struct HealthWidget : unity::Behaviour {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.Stats", "StatGroupWidget">;
+};
+inline unity::RectTransform* HealthBars(FleetLocalViewController* view)
+{
+  auto* widget    = view->Field<"_targetShipHealthWidget", HealthWidget*>();
+  auto* transform = widget ? widget->transform() : nullptr;
+  return transform ? transform->As<unity::RectTransform>() : nullptr;
+}
 inline unity::Transform* Transform(il2cpp::Object* object)
 {
   auto* component = object ? object->As<unity::Component>() : nullptr;

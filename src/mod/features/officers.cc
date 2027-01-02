@@ -210,9 +210,7 @@ unity::RectTransform* BelowDeckRectOf(il2cpp::Object* component)
 
 // The side's own widgets in EntitySlot::kShipTechSlots order. A report leaves them off.
 std::array<ForbiddenTechSlotWidget*, 2> BelowDeckSlotWidgets(TargetInfoWidget* side)
-{
-  return {side->techSlotWidget(), side->chaosTechSlotWidget()};
-}
+{ return {side->techSlotWidget(), side->chaosTechSlotWidget()}; }
 
 // The row that holds a side's bridge officer tiles.
 unity::RectTransform* BelowDeckOfficersRow(TargetInfoWidget* side)
@@ -233,11 +231,28 @@ int64_t BelowDeckShipLevel(TargetData* target)
   return target->TargetLevel();
 }
 
-// One below decks seat of a ship: its officer, if any, and the ship level that unlocks it.
+// A copy of one of the game's tiles, whose widgets never subscribe to what they are bound to. A subscribed widget that
+// is destroyed before it was ever active stays subscribed, and then throws in the game's server update every frame,
+// which stops ships, stations and the rest from updating. The mod makes its rows again when what they show changes.
+template <typename T> T* CopyBelowDeckTile(T* original, unity::Transform* parent)
+{
+  auto* copy = unity::Instantiate(original, parent);
+  auto* rect = unity::Alive(copy) ? BelowDeckRectOf(copy) : nullptr;
+  if (!rect)
+    return nullptr;
+  for (auto* widget : il2cpp::Items(rect->gameObject()->GetComponentsInChildren<AnyWidget>(true)))
+    widget->SetIsReactive(false);
+  return copy;
+}
+
+// One below decks seat of a ship: its officer, if any, and the ship level that unlocks it. The officer's level and
+// rank are kept so that a seat differs after an upgrade.
 struct BelowDeckSeat {
   Officer* officer      = nullptr;
   bool     locked       = false;
   int32_t  unlock_level = 0;
+  int32_t  level        = 0;
+  int32_t  rank         = 0;
 
   bool operator==(const BelowDeckSeat&) const = default;
 };
@@ -264,7 +279,9 @@ std::vector<BelowDeckSeat> BelowDeckSeats(il2cpp::List<Officer*>* crew, HullSpec
     if (known ? unlock[i] < 0 : !officer)
       continue;
     const bool locked = unlock[i] >= 0 && level > 0 && unlock[i] > level;
-    seats.push_back({locked ? nullptr : officer, locked, unlock[i]});
+    if (locked)
+      officer = nullptr;
+    seats.push_back({officer, locked, unlock[i], officer ? officer->Level() : 0, officer ? officer->CurrentRank() : 0});
   }
   return seats;
 }
@@ -380,10 +397,10 @@ std::vector<int64_t> BelowDeckLogTech(TargetData* target, BattleResultData* batt
     if (auto* event = data ? data->As<ForbiddenTechEvent>() : nullptr)
       used.emplace_back(event->ShipId(), event->AbilityOwnerId());
   }
-  auto*      fleet  = target->battleFleetData();
-  const auto ships  = il2cpp::Items(fleet ? fleet->shipLayout() : nullptr);
-  const auto own    = [&](const auto& each) { return std::ranges::contains(ships, each.first); };
-  const bool by_own = std::ranges::any_of(used, own);
+  auto*                fleet  = target->battleFleetData();
+  const auto           ships  = il2cpp::Items(fleet ? fleet->shipLayout() : nullptr);
+  const auto           own    = [&](const auto& each) { return std::ranges::contains(ships, each.first); };
+  const bool           by_own = std::ranges::any_of(used, own);
   std::vector<int64_t> techs;
   for (const auto& each : used)
     if ((!by_own || own(each)) && !std::ranges::contains(techs, each.second))
@@ -500,7 +517,7 @@ bool AddBelowDeckTech(BelowDeckRow& row, TargetInfoWidget* side)
       continue;
     // Its constructors read a ship or fleet the report does not have.
     auto* slot_context = il2cpp::Allocate<ForbiddenTechSlotContext>();
-    auto* copy         = slot_context ? unity::Instantiate(original, parent) : nullptr;
+    auto* copy         = slot_context ? CopyBelowDeckTile(original, parent) : nullptr;
     auto* copy_rect    = unity::Alive(copy) ? BelowDeckRectOf(copy) : nullptr;
     if (!copy_rect)
       break;
@@ -533,8 +550,8 @@ bool BelowDeckMirrored(TargetInfoWidget* side, unity::RectTransform* captain)
     return false;
   const auto area = space->rect();
   const auto tile = captain->rect();
-  const auto at   = space->InverseTransformPoint(
-      captain->TransformPoint({tile.x + tile.width / 2, tile.y + tile.height / 2, 0}));
+  const auto at =
+      space->InverseTransformPoint(captain->TransformPoint({tile.x + tile.width / 2, tile.y + tile.height / 2, 0}));
   return at.x > area.x + area.width / 2;
 }
 
@@ -589,7 +606,7 @@ const char* AddBelowDeckRow(BelowDeckRow& row, TargetInfoWidget* side)
                  row_pos.y - row_size.y - kBelowDeckTileGap});
   holder->gameObject()->SetActive(true);
   for (size_t i = 0; i < officers.size(); ++i) {
-    auto* copy = unity::Instantiate(tile, holder);
+    auto* copy = CopyBelowDeckTile(tile, holder);
     auto* spot = unity::Alive(copy) ? BelowDeckRectOf(copy) : nullptr;
     if (!spot)
       return "a below decks officer tile could not be created";
@@ -674,7 +691,7 @@ void MarkBelowDeckSeatLocked(OfficerWidget* tile, il2cpp::Object* screen, unity:
     return;
   il2cpp::GcHandle shade;
   auto*            shade_rect = unity::CreateUiObject("ModLockedSeat", tile_rect, shade);
-  auto*            image = shade_rect ? shade.Get<unity::GameObject>()->AddComponent<unity::Image>() : nullptr;
+  auto*            image      = shade_rect ? shade.Get<unity::GameObject>()->AddComponent<unity::Image>() : nullptr;
   if (!image)
     return;
   shade_rect->Place({0, 0}, {1, 1}, {0.5f, 0.5f}, {0, 0}, {0, 0});
@@ -682,7 +699,7 @@ void MarkBelowDeckSeatLocked(OfficerWidget* tile, il2cpp::Object* screen, unity:
   image->SetRaycastTarget(false);
   shade.Get<unity::GameObject>()->SetActive(true);
 
-  const auto           level = std::to_string(unlock_level);
+  const auto             level = std::to_string(unlock_level);
   constexpr unity::Color kGrey{0.85f, 0.85f, 0.85f, 1};
   if (!lock) {
     AddBelowDeckLabel(tile_rect, screen, "ModLockedSeatLevel", level, kGrey);
@@ -788,16 +805,16 @@ struct FleetBelowDeckRow {
   il2cpp::GcHandle              holder;
   std::vector<il2cpp::GcHandle> tiles;
   // The button over the tiles that takes their clicks.
-  il2cpp::GcHandle              cover;
-  std::vector<Moved>            moved;
-  std::vector<Action>           actions;
+  il2cpp::GcHandle    cover;
+  std::vector<Moved>  moved;
+  std::vector<Action> actions;
   // The fleet and seats the row shows, held weakly, so a refresh that changes neither keeps it.
-  il2cpp::GcHandle              fleet;
-  std::vector<BelowDeckSeat>    seats;
+  il2cpp::GcHandle           fleet;
+  std::vector<BelowDeckSeat> seats;
   // Laid out for them, with or without a row: a hull with no below decks seats has none.
-  bool                          placed        = false;
-  int32_t                       settle_frames = 0;
-  int32_t                       start_frames  = 0;
+  bool    placed        = false;
+  int32_t settle_frames = 0;
+  int32_t start_frames  = 0;
 
   FleetOfficersWidget* Widget() const
   { return widget.Get<FleetOfficersWidget>(); }
@@ -970,12 +987,12 @@ const char* AddFleetBelowDeckRow(FleetBelowDeckRow& row, FleetOfficersWidget* wi
 
   // The action buttons, whatever they say: the row of buttons wider than a tile nearest under the bridge tiles. The
   // action bar's widget sits high in the screen, so most of the screen's buttons are under it.
-  auto*                                       actions = screen->fleetActionHandler();
-  auto*                                       bar     = unity::Alive(actions) ? BelowDeckRectOf(actions) : nullptr;
-  std::vector<unity::RectTransform*>          buttons;
-  std::vector<FleetBelowDeckArea::Corners>    button_corners;
-  float                                       row_top = -1e9f;
-  float                                       button_height = 0;
+  auto*                                    actions = screen->fleetActionHandler();
+  auto*                                    bar     = unity::Alive(actions) ? BelowDeckRectOf(actions) : nullptr;
+  std::vector<unity::RectTransform*>       buttons;
+  std::vector<FleetBelowDeckArea::Corners> button_corners;
+  float                                    row_top       = -1e9f;
+  float                                    button_height = 0;
   row.actions.clear();
   for (auto* button : il2cpp::Items(bar ? bar->gameObject()->GetComponentsInChildren<unity::Button>(true) : nullptr)) {
     auto* rect = unity::Alive(button) ? BelowDeckRectOf(button) : nullptr;
@@ -1062,7 +1079,7 @@ const char* AddFleetBelowDeckRow(FleetBelowDeckRow& row, FleetOfficersWidget* wi
                 {(bridge.left + bridge.right - row_width) / 2, bridge.bottom - row_gap});
   holder->gameObject()->SetActive(true);
   for (size_t i = 0; i < seats.size(); ++i) {
-    auto* copy = unity::Instantiate(source, holder);
+    auto* copy = CopyBelowDeckTile(source, holder);
     auto* spot = unity::Alive(copy) ? BelowDeckRectOf(copy) : nullptr;
     if (!spot)
       return "a below decks officer tile could not be created";
@@ -1075,7 +1092,7 @@ const char* AddFleetBelowDeckRow(FleetBelowDeckRow& row, FleetOfficersWidget* wi
   // Button_OnPointerClick_Hook opens the officer assignment screen instead.
   il2cpp::GcHandle cover;
   auto*            cover_rect = unity::CreateUiObject("ModBelowDecksCover", holder, cover);
-  auto*            image = cover_rect ? cover.Get<unity::GameObject>()->AddComponent<unity::Image>() : nullptr;
+  auto*            image      = cover_rect ? cover.Get<unity::GameObject>()->AddComponent<unity::Image>() : nullptr;
   if (image) {
     cover_rect->Place({0, 0}, {1, 1}, {0.5f, 0.5f}, {0, 0}, {0, 0});
     image->SetColor({0, 0, 0, 0});
@@ -1108,8 +1125,8 @@ void BindFleetBelowDeckRow(FleetBelowDeckRow& row, FleetOfficersWidget* widget)
   }
   static bool reported = false;
   if (!row.tiles.empty() && !std::exchange(reported, true))
-    spdlog::info("[LowerDecks] showing {} below decks seats, {} with officers, on the ship screen",
-                 row.tiles.size(), bound);
+    spdlog::info("[LowerDecks] showing {} below decks seats, {} with officers, on the ship screen", row.tiles.size(),
+                 bound);
 }
 
 void FleetBelowDecksFrame(bool enabled)
@@ -1183,9 +1200,8 @@ unity::Button* FleetBelowDeckAssignButton(ShipManagementViewController* screen)
 // screen's Assign Officers button. Every other button clicks as it would.
 void Button_OnPointerClick_Hook(auto original, unity::Button* _this, unity::PointerEventData* data)
 {
-  const auto row = std::ranges::find_if(fleet_below_deck_rows, [&](const FleetBelowDeckRow& each) {
-    return each.cover.Get<unity::Button>() == _this;
-  });
+  const auto row = std::ranges::find_if(
+      fleet_below_deck_rows, [&](const FleetBelowDeckRow& each) { return each.cover.Get<unity::Button>() == _this; });
   if (row == fleet_below_deck_rows.end())
     return original(_this, data);
   auto* widget = row->Widget();

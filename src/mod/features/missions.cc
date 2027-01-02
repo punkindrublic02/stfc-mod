@@ -223,6 +223,13 @@ bool InstallDailyClaimFilter()
 }
 } // namespace
 
+bool DailyRewardAllowed(DailyGoal* daily)
+{
+  const auto faction = FactionOf(daily);
+  const bool main    = std::ranges::any_of(kFactions, [&](const Faction& f) { return faction == f.name; });
+  return !main || Claimed(faction);
+}
+
 const Feature kMissionHud{"MissionHud", &Config::Patches::missionhudtweakshooks, InstallMissionHud};
 const Feature kDailyClaimFilter{"DailyClaimFilter", &Config::Patches::dailyfactionbulkclaimhooks,
                                 InstallDailyClaimFilter, DailyClaimFilterFrame};
